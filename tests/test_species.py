@@ -10,8 +10,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_bundled_food_lists_load_in_game_order(tmp_path):
     foods = load_species_foods(ROOT / "data" / "species.json")
-    assert set(foods) == {"Austroraptor", "Beipiaosaurus", "Tenontosaurus"}
+    assert {"Austroraptor", "Beipiaosaurus", "Tenontosaurus", "Tyrannosaurus"} <= set(foods)
     assert foods["Austroraptor"][:4] == ["crab", "schooling fish", "clam", "bullfrog"]
+    assert foods["Austroraptor"][-1] == "sea turtle"  # below the screenshot's scroll
     assert load_species_foods(tmp_path / "missing.json") == {}
 
 

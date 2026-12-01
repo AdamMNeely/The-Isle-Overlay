@@ -22,6 +22,7 @@ FOOD_SOURCES = {
     "deer": ("ai", "Deer"),
     "goat": ("ai", "Goat"),
     "turtle": ("ai", "Turtle"),
+    "sea turtle": ("ai", "Turtle"),
     "deinosuchus": ("ai", "Deinosuchus AI"),
     "gallimimus": ("ai", "Gallimimus AI"),
     "clam": ("food", "Clam Rock"),

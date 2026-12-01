@@ -30,7 +30,7 @@ New on both platforms: **Find Nearest** water, sanctuary, salt lick or your dino
 - **Dinosaur detection:** the app knows which dinosaur you are playing, shown in the Full Map status bar.
   - Click **Skin Code** on the Tab screen: the game copies a code that starts with the species name, and the app reads it from the clipboard like Copy Location.
   - **Find Nearest** then lists your dinosaur's preferred foods, best first, for the ones on the map (AI animals and plants; other players' dinosaurs are not). Animal points are spawn spots, and the animals roam.
-  - Food lists come from `data/species.json`, copied from in-game Tab screens. It has Austroraptor, Beipiaosaurus and Tenontosaurus so far; add others in the same format.
+  - Food lists come from `data/species.json`, copied from in-game Tab screens. Carnivore lists come from game data extracted by [evrima-viewer.com](https://evrima-viewer.com/) (patch 0.21.784). Herbivore and omnivore lists are built by the game at runtime and are not in its files, so only Beipiaosaurus and Tenontosaurus are included, from Tab screens; add others in the same format.
 - **Position age:** your position only updates when you open Tab or copy your location. After 30 seconds without a new read, the player marker fades on both maps and shows how old it is (e.g. "2 min ago"). An unchanged read, such as standing still with Tab open, counts as fresh.
 
 ### Automatic Tracking on Linux
