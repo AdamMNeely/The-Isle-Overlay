@@ -78,6 +78,7 @@ New on both platforms: **Find Nearest** water, sanctuary or salt lick, and a mar
 - New tests cover the tracker, environment detection, launcher, Linux OCR, the Wayland overlay, the X11 overlay, Find Nearest and position age.
 - The calibration hash test now normalises line endings, so it passes on Linux/macOS checkouts and Ubuntu CI. It used to fail there because the hash was recorded from a CRLF Windows checkout.
 - Tests create a full `QApplication`, so they pass in any order.
+- **Compass directions fixed.** The original treated +Y as north, but on Gateway north is −X and east is +Y, so every direction shown (waypoint, Nearest POI, Movement) was rotated; a waypoint due east read "N".
 
 ## Overview
 

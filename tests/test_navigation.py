@@ -1,4 +1,6 @@
+import json
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
@@ -21,17 +23,33 @@ def position(x, y, z=0):
 @pytest.mark.parametrize(
     ("target", "heading", "direction"),
     [
-        ((0, 10), 0, "N"),
-        ((10, 0), 90, "E"),
-        ((0, -10), 180, "S"),
-        ((-10, 0), 270, "W"),
-        ((10, 10), 45, "NE"),
+        ((-10, 0), 0, "N"),
+        ((0, 10), 90, "E"),
+        ((10, 0), 180, "S"),
+        ((0, -10), 270, "W"),
+        ((-10, 10), 45, "NE"),
     ],
 )
 def test_heading(target, heading, direction):
     result = heading_degrees(position(0, 0), position(*target))
     assert result == pytest.approx(heading)
     assert cardinal_direction(result) == direction
+
+
+def test_headings_match_the_map_image():
+    """North Lake is at the top of the Gateway map and East Lake on the right."""
+
+    path = Path(__file__).resolve().parents[1] / "data" / "water.json"
+    items = json.loads(path.read_text(encoding="utf-8"))["items"]
+    water = {item["name"]: position(*item["position"]) for item in items}
+    centre = position(0, 0)
+    assert 315 < heading_degrees(centre, water["North Lake"]) or heading_degrees(
+        centre, water["North Lake"]
+    ) < 45
+    assert 45 < heading_degrees(centre, water["East Lake"]) < 135
+    assert 225 < heading_degrees(centre, water["West Pond"]) < 315
+    lake_north = heading_degrees(water["Highland Lake - south"], water["Highland Lake - north"])
+    assert lake_north < 90 or lake_north > 270
 
 
 def test_planar_distance_ignores_altitude():
@@ -47,7 +65,7 @@ def test_nearest_named_poi_uses_only_visible_intentionally_labeled_points():
         ],
         "water": [
             {"name": "Unlabeled pond", "position": [2, 0], "show_label": False},
-            {"name": "North pond", "position": [0, 1000]},
+            {"name": "North pond", "position": [-1000, 0]},
         ],
         "ai": [{"name": "Boar 1", "position": [3, 0], "show_label": False}],
     }
@@ -79,7 +97,7 @@ def test_nearest_named_poi_ties_are_deterministic_and_invalid_records_are_safe()
 
     assert result is not None
     assert result.name == "First"
-    assert result.heading == 90
+    assert result.heading == 180
     assert nearest_named_poi(position(0, 0), layers, {"water": False}) is None
 
 

@@ -64,14 +64,16 @@ def spatial_distance(a: Position | Waypoint, b: Position | Waypoint) -> float:
     return math.sqrt((b.x - a.x) ** 2 + (b.y - a.y) ** 2 + (b.z - a.z) ** 2)
 
 
-def heading_degrees(a: Position | Waypoint, b: Position | Waypoint) -> float | None:
-    """Return compass heading where north is +Y and east is +X."""
-
-    dx = b.x - a.x
-    dy = b.y - a.y
+def _heading_from_delta(dx: float, dy: float) -> float | None:
     if math.isclose(dx, 0.0, abs_tol=1e-9) and math.isclose(dy, 0.0, abs_tol=1e-9):
         return None
-    return math.degrees(math.atan2(dx, dy)) % 360.0
+    return math.degrees(math.atan2(dy, -dx)) % 360.0
+
+
+def heading_degrees(a: Position | Waypoint, b: Position | Waypoint) -> float | None:
+    """Return compass heading; on Gateway north is -X and east is +Y."""
+
+    return _heading_from_delta(b.x - a.x, b.y - a.y)
 
 
 def cardinal_direction(heading: float | None) -> str:
@@ -127,12 +129,7 @@ def nearest_named_poi(
             distance = math.hypot(dx, dy)
             if nearest is not None and distance >= nearest.distance:
                 continue
-            heading = None
-            if not (
-                math.isclose(dx, 0.0, abs_tol=1e-9)
-                and math.isclose(dy, 0.0, abs_tol=1e-9)
-            ):
-                heading = math.degrees(math.atan2(dx, dy)) % 360.0
+            heading = _heading_from_delta(dx, dy)
             nearest = NearestPoi(
                 name=name_value.strip(),
                 layer=layer_name,
