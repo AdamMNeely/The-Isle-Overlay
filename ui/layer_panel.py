@@ -20,6 +20,7 @@ from core.data_loader import LayerRepository
 LAYER_LABELS = {
     "player": "Player position",
     "breadcrumbs": "Breadcrumb trail",
+    "travel_heatmap": "Travel heat map",
     "migrations": "Migration zones",
     "patrol_zones": "Patrol zones",
     "sanctuaries": "Sanctuaries",
@@ -35,7 +36,7 @@ LAYER_LABELS = {
 }
 
 LAYER_SECTIONS = (
-    ("Tracking", ("player", "breadcrumbs")),
+    ("Tracking", ("player", "breadcrumbs", "travel_heatmap")),
     ("Zones", ("migrations", "patrol_zones", "sanctuaries")),
     (
         "Map details",
@@ -57,6 +58,7 @@ LAYER_SECTIONS = (
 class LayerPanel(QWidget):
     settings_modified = Signal()
     reload_requested = Signal()
+    clear_heatmap_requested = Signal()
 
     def __init__(self, state: AppState, repository: LayerRepository) -> None:
         super().__init__()
@@ -165,6 +167,10 @@ class LayerPanel(QWidget):
         reload_button.setObjectName("secondaryButton")
         reload_button.clicked.connect(self.reload_requested)
         body_layout.addWidget(reload_button)
+        clear_heat_button = QPushButton("Clear travel heat map…")
+        clear_heat_button.setObjectName("secondaryButton")
+        clear_heat_button.clicked.connect(self.clear_heatmap_requested)
+        body_layout.addWidget(clear_heat_button)
         body_layout.addStretch()
         scroll.setWidget(body)
         layout.addWidget(scroll)

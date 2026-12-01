@@ -4,6 +4,7 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import pytest
 from PySide6.QtWidgets import QApplication, QToolBar
 
 from app import ApplicationController
@@ -77,3 +78,18 @@ def test_startup_without_ocr_disables_a_stale_automatic_tracking_setting(tmp_pat
     assert controller.state.settings["automatic_tracking_enabled"] is False
     controller.shutdown()
     app.processEvents()
+
+
+def test_controller_keeps_travel_heat_between_sessions(tmp_path):
+    app = QApplication.instance() or QApplication([])
+    controller = ApplicationController(app, tmp_path, windows_features=False)
+    controller.state.heatmap.add_segment((0, 0), (40_000, 0), elapsed=60)
+    controller.save_heatmap()
+    controller.main_window.close()
+    controller.mini_map.close()
+
+    again = ApplicationController(app, tmp_path, windows_features=False)
+    assert again.state.heatmap.cells == pytest.approx(controller.state.heatmap.cells, abs=0.1)
+    assert (tmp_path / "config" / "travel_heatmap.json").is_file()
+    again.main_window.close()
+    again.mini_map.close()

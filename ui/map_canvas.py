@@ -8,11 +8,12 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QBrush,
     QColor,
     QFont,
+    QImage,
     QMouseEvent,
     QPainter,
     QPainterPath,
@@ -36,6 +37,7 @@ from PySide6.QtWidgets import (
 from core.app_state import AppState
 from core.coordinate_transform import MapCalibration
 from core.data_loader import LayerRepository
+from core.travel_heatmap import CELL_SIZE as HEATMAP_CELL_SIZE
 from ui.map_fonts import build_map_label_font
 
 LOGGER = logging.getLogger(__name__)
@@ -134,9 +136,16 @@ class MapCanvas(QGraphicsView):
         self._create_groups()
         self.render_static_layers()
         self.render_breadcrumbs()
+        self.render_heatmap()
         self.render_positions()
         self.render_waypoint()
 
+        # Heat changes with every move; redraw it at most once a second.
+        self._heatmap_timer = QTimer(self)
+        self._heatmap_timer.setSingleShot(True)
+        self._heatmap_timer.setInterval(1000)
+        self._heatmap_timer.timeout.connect(self.render_heatmap)
+        state.heatmap_changed.connect(self._schedule_heatmap)
         state.position_changed.connect(self._on_position_changed)
         state.breadcrumbs_changed.connect(self.render_breadcrumbs)
         state.waypoint_changed.connect(self.render_waypoint)
@@ -192,6 +201,7 @@ class MapCanvas(QGraphicsView):
             "salt_licks",
             "spawns",
             "custom_markers",
+            "travel_heatmap",
             "breadcrumbs",
             "waypoint_route",
             "player",
@@ -212,6 +222,7 @@ class MapCanvas(QGraphicsView):
                     "salt_licks": 15,
                     "spawns": 16,
                     "custom_markers": 17,
+                    "travel_heatmap": 9,
                     "breadcrumbs": 20,
                     "waypoint_route": 25,
                     "player": 30,
@@ -602,6 +613,63 @@ class MapCanvas(QGraphicsView):
             group.addToGroup(dot)
         self.refresh_visibility()
 
+    def _schedule_heatmap(self) -> None:
+        if not self._heatmap_timer.isActive():
+            self._heatmap_timer.start()
+
+    def render_heatmap(self) -> None:
+        """Draw travel heat at about one pixel per cell, blended when scaled up."""
+
+        self._clear_group("travel_heatmap")
+        heatmap = self.state.heatmap
+        peak = heatmap.maximum
+        if peak <= 0.0:
+            return
+        origin = self.calibration.world_to_pixel(0.0, 0.0)
+        step = self.calibration.world_to_pixel(HEATMAP_CELL_SIZE, HEATMAP_CELL_SIZE)
+        scale = max(1.0, min(abs(step[0] - origin[0]), abs(step[1] - origin[1])))
+        size = self._map_pixmap.size()
+        image = QImage(
+            math.ceil(size.width() / scale) + 1,
+            math.ceil(size.height() / scale) + 1,
+            QImage.Format.Format_ARGB32_Premultiplied,
+        )
+        image.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(image)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.scale(1 / scale, 1 / scale)
+        painter.setPen(Qt.PenStyle.NoPen)
+        for (column, row), distance in heatmap.cells.items():
+            # A power curve keeps a single pass visible next to well-worn routes.
+            heat = (distance / peak) ** 0.4
+            painter.setBrush(
+                QColor.fromHsvF((1.0 - heat) * 60 / 360, 1.0, 1.0, 0.45 + 0.55 * heat)
+            )
+            corners = (
+                (column, row),
+                (column + 1, row),
+                (column + 1, row + 1),
+                (column, row + 1),
+            )
+            painter.drawPolygon(
+                QPolygonF(
+                    [
+                        QPointF(
+                            *self.calibration.world_to_pixel(
+                                x * HEATMAP_CELL_SIZE, y * HEATMAP_CELL_SIZE
+                            )
+                        )
+                        for x, y in corners
+                    ]
+                )
+            )
+        painter.end()
+        item = QGraphicsPixmapItem(QPixmap.fromImage(image))
+        item.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
+        item.setScale(scale)
+        item.setToolTip("Where you travel most")
+        self._groups["travel_heatmap"].addToGroup(item)
+
     def render_positions(self) -> None:
         self._clear_group("player")
         group = self._groups["player"]
@@ -832,6 +900,7 @@ class MapCanvas(QGraphicsView):
         self.calibration = calibration
         self.render_static_layers()
         self.render_breadcrumbs()
+        self.render_heatmap()
         self.render_positions()
         self.render_waypoint()
 

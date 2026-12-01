@@ -15,6 +15,7 @@ import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+from PySide6.QtCore import QTimer
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
@@ -31,6 +32,7 @@ from core.models import Position
 from core.overlay_interaction import ToggleInputMonitor
 from core.screen_capture import CaptureRegion, ScreenCaptureError
 from core.settings import SettingsStore
+from core.travel_heatmap import TravelHeatmap
 from core.x11_overlay import prefer_xwayland_for_overlays
 from ui.app_icon import create_app_icon
 from ui.main_window import MainWindow
@@ -65,6 +67,7 @@ class ApplicationController:
             os.name == "nt" if windows_features is None else bool(windows_features)
         )
         self.settings_store = SettingsStore(project_root / "config" / "settings.json")
+        self.heatmap_path = project_root / "config" / "travel_heatmap.json"
         self.automatic_tracking_features = bool(automatic_tracking_features)
         settings = self.settings_store.load()
         if (
@@ -82,6 +85,11 @@ class ApplicationController:
             custom_markers_path=project_root / "config" / "custom_markers.json",
         )
         self.state = AppState(settings)
+        self.state.heatmap = TravelHeatmap.load(self.heatmap_path)
+        self._heatmap_save_timer = QTimer(self.app)
+        self._heatmap_save_timer.setInterval(60_000)
+        self._heatmap_save_timer.timeout.connect(self.save_heatmap)
+        self._heatmap_save_timer.start()
 
         self.main_window = MainWindow(
             project_root,
@@ -317,8 +325,17 @@ class ApplicationController:
                 12000 if tesseract is not None else 7000,
             )
 
+    def save_heatmap(self) -> None:
+        if not self.state.heatmap.dirty:
+            return
+        try:
+            self.state.heatmap.save(self.heatmap_path)
+        except OSError as exc:
+            LOGGER.error("Travel heat map could not be saved: %s", exc)
+
     def shutdown(self) -> None:
         LOGGER.info("Application shutdown")
+        self.save_heatmap()
         if self.hotkey_manager is not None:
             self.hotkey_manager.stop()
         if self.overlay_interaction_monitor is not None:

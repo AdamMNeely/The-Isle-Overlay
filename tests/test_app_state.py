@@ -29,3 +29,21 @@ def test_fix_age_resets_on_every_read_including_unchanged_ones():
     state.last_fix_at = first - 100
     state.confirm_position()
     assert state.last_fix_at >= first
+
+
+def test_movement_between_fixes_feeds_the_heat_map_but_respawns_do_not():
+    state = AppState(copy.deepcopy(DEFAULT_SETTINGS))
+    changed = []
+    state.heatmap_changed.connect(lambda: changed.append(True))
+    state.update_position(_position(0))
+    state.last_fix_at -= 30
+    state.update_position(_position(30_000))
+    assert len(changed) == 1 and state.heatmap.maximum > 0
+
+    total = sum(state.heatmap.cells.values())
+    state.update_position(_position(500_000))  # instant jump: respawn
+    assert len(changed) == 1
+    assert sum(state.heatmap.cells.values()) == total
+
+    state.clear_heatmap()
+    assert state.heatmap.cells == {} and len(changed) == 2

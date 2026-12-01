@@ -70,6 +70,7 @@ class HowToUseDialog(QDialog):
           <li><b>Waypoint:</b> right-click the map, or use the Waypoint menu, to place, save, or remove a destination.</li>
           <li><b>Clear Trail:</b> wipes the breadcrumb trail for the current session.</li>
           <li><b>Find Nearest:</b> sets a waypoint to the closest water, sanctuary, or salt lick.</li>
+          <li><b>Travel heat map:</b> in <b>Layers</b>, shows where you travel most, from yellow (once) to red (often). It is kept between sessions; <b>Clear travel heat map…</b> resets it.</li>
         </ul>
         """
 

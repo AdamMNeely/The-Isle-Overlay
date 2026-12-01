@@ -491,3 +491,38 @@ def test_find_nearest_sets_waypoints_and_stale_positions_are_marked(tmp_path):
     window.deleteLater()
     mini_map.deleteLater()
     app.processEvents()
+
+
+def test_travel_heat_map_draws_on_both_maps_and_follows_its_layer_toggle(tmp_path):
+    app = QApplication.instance() or QApplication([])
+    root = Path(__file__).resolve().parents[1]
+    settings = copy.deepcopy(DEFAULT_SETTINGS)
+    store = SettingsStore(tmp_path / "settings.json")
+    store.values = settings
+    calibration = load_calibration(root / "assets" / "map" / "calibration.json")
+    repository = LayerRepository(root / "data")
+    state = AppState(settings)
+    window = MainWindow(root, store, calibration, repository, state)
+    mini_map = MiniMapWindow(root / "assets" / "map" / "gateway.webp", calibration, repository, state)
+    window.attach_mini_map(mini_map)
+    canvases = (window.map_canvas, mini_map.map_canvas)
+    assert all(not c._groups["travel_heatmap"].childItems() for c in canvases)
+
+    state.update_position(Position(0, 0, 0, datetime.now(timezone.utc)))
+    state.last_fix_at -= 60
+    state.update_position(Position(60_000, 20_000, 0, datetime.now(timezone.utc)))
+    assert all(not c._groups["travel_heatmap"].childItems() for c in canvases)
+    QTest.qWait(1200)
+    for canvas in canvases:
+        (item,) = canvas._groups["travel_heatmap"].childItems()
+        covered = item.boundingRect().width() * item.scale()
+        assert canvas.sceneRect().width() <= covered <= canvas.sceneRect().width() + 2 * item.scale()
+    assert window.layer_panel.layer_checkboxes["travel_heatmap"].isChecked()
+    window.layer_panel.layer_checkboxes["travel_heatmap"].setChecked(False)
+    assert all(not c._groups["travel_heatmap"].isVisible() for c in canvases)
+
+    mini_map.close()
+    window.close()
+    window.deleteLater()
+    mini_map.deleteLater()
+    app.processEvents()

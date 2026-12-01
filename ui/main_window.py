@@ -252,6 +252,7 @@ class MainWindow(QMainWindow):
         self.layer_panel = LayerPanel(self.state, self.repository)
         self.layer_panel.settings_modified.connect(self.settings_store.save)
         self.layer_panel.reload_requested.connect(self.reload_map_data)
+        self.layer_panel.clear_heatmap_requested.connect(self.clear_heatmap)
         self.layer_dock.setWidget(self.layer_panel)
         self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self.layer_dock)
         self.layer_dock.setVisible(bool(self.state.settings["layer_panel_visible"]))
@@ -262,6 +263,7 @@ class MainWindow(QMainWindow):
         self.layer_panel = LayerPanel(self.state, self.repository)
         self.layer_panel.settings_modified.connect(self.settings_store.save)
         self.layer_panel.reload_requested.connect(self.reload_map_data)
+        self.layer_panel.clear_heatmap_requested.connect(self.clear_heatmap)
         self.layer_dock.setWidget(self.layer_panel)
         old_panel.deleteLater()
 
@@ -456,6 +458,16 @@ class MainWindow(QMainWindow):
 
     def clear_breadcrumbs(self) -> None:
         self.state.clear_breadcrumbs()
+
+    def clear_heatmap(self) -> None:
+        answer = QMessageBox.question(
+            self,
+            "Clear travel heat map",
+            "Delete your saved travel history? This cannot be undone.",
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self.state.clear_heatmap()
+            self.statusBar().showMessage("Travel heat map cleared", 2500)
 
     def toggle_breadcrumbs(self) -> None:
         enabled = not bool(self.state.settings["breadcrumbs_enabled"])

@@ -16,13 +16,17 @@ This fork is based on [hartwin-journey/The-Isle-Overlay](https://github.com/hart
 | Setup | Manual venv + pip | `sh run.sh` does everything |
 | App launcher entry | ❌ | ✅ added automatically |
 
-New on both platforms: **Find Nearest** water, sanctuary or salt lick, and a marker that shows when your position is out of date.
+New on both platforms: **Find Nearest** water, sanctuary or salt lick, a marker that shows when your position is out of date, and a **travel heat map** of where you go most.
 
-### Find Nearest and position age (all platforms)
+### Find Nearest, position age and travel heat map (all platforms)
 
 - **Find Nearest** in the Full Map toolbar sets a waypoint to the closest water, sanctuary or salt lick (Windows shortcuts `Ctrl+Shift+1`, `2`, `3`).
   - Water is found from the water map itself, to about 11 m, not from the lake and river name labels, which can be hundreds of metres from the shore. Cave pools that are not on the water map are included.
   - Sanctuaries are measured to their nearest edge, and ones hidden under **Individual zone filters** are skipped.
+- **Travel heat map** (Layers > Tracking): colours the map by how far you have travelled through each 150 m area, from faint yellow for a route taken once to red for well-worn paths.
+  - Heat follows the line between consecutive positions, weighted by distance, so it shows where you went, not where you happened to open Tab.
+  - Respawns and other impossible jumps, and positions more than 2 km apart, add nothing.
+  - It is kept between sessions in `config/travel_heatmap.json` (ignored by Git) and can be reset with **Clear travel heat map…** in the Layers panel.
 - **Position age:** your position only updates when you open Tab or copy your location. After 30 seconds without a new read, the player marker fades on both maps and shows how old it is (e.g. "2 min ago"). An unchanged read, such as standing still with Tab open, counts as fresh.
 
 ### Automatic Tracking on Linux
@@ -75,7 +79,7 @@ New on both platforms: **Find Nearest** water, sanctuary or salt lick, and a mar
 
 ### Tests and fixes
 
-- New tests cover the tracker, environment detection, launcher, Linux OCR, the Wayland overlay, the X11 overlay, Find Nearest and position age.
+- New tests cover the tracker, environment detection, launcher, Linux OCR, the Wayland overlay, the X11 overlay, Find Nearest, position age and the travel heat map.
 - The calibration hash test now normalises line endings, so it passes on Linux/macOS checkouts and Ubuntu CI. It used to fail there because the hash was recorded from a CRLF Windows checkout.
 - Tests create a full `QApplication`, so they pass in any order.
 - **Compass directions fixed.** The original treated +Y as north, but on Gateway north is −X and east is +Y, so every direction shown (waypoint, Nearest POI, Movement) was rotated; a waypoint due east read "N".
@@ -130,6 +134,7 @@ It supports:
 * Player position
 * Breadcrumb trail
 * How old your position is: after 30 seconds without a new read, the player marker fades and shows its age
+* A travel heat map of where you go most, kept between sessions
 * Active waypoint
 * Enabled map layers
 * Nearest named POI
@@ -407,8 +412,9 @@ This includes things such as:
 * Saved markers
 * Tracking preferences
 * OCR capture area
+* Travel heat map history
 
-Personal settings, saved markers, and logs are excluded from Git.
+Personal settings, saved markers, travel history, and logs are excluded from Git.
 
 ## Building locally
 
