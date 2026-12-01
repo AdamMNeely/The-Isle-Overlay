@@ -95,6 +95,15 @@ def test_tracker_emits_only_after_two_valid_identical_ocr_results():
     assert len(received) == 1
 
 
+def test_unchanged_reads_report_that_the_position_is_still_current():
+    tracker = AutomaticCoordinateTracker(FakeOcrEngine())  # type: ignore[arg-type]
+    unchanged = []
+    tracker.position_unchanged.connect(lambda: unchanged.append(True))
+    for _ in range(4):
+        tracker.process_ocr_text("10, 20, 30")
+    assert len(unchanged) == 2
+
+
 def test_tracker_emits_latest_position_from_two_plausible_moving_reads():
     tracker = AutomaticCoordinateTracker(FakeOcrEngine())  # type: ignore[arg-type]
     received = []

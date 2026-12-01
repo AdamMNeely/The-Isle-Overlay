@@ -108,6 +108,7 @@ class ApplicationController:
         # Manual tracking remains available independently of optional OCR.
         self.clipboard_monitor = ClipboardCoordinateMonitor(app.clipboard())
         self.clipboard_monitor.position_copied.connect(self._handle_clipboard_position)
+        self.clipboard_monitor.position_unchanged.connect(self.state.confirm_position)
 
         self.automatic_tracker: AutomaticCoordinateTracker | None = None
         if self.automatic_tracking_features:
@@ -117,6 +118,9 @@ class ApplicationController:
             )
             self.automatic_tracker.position_detected.connect(
                 self._handle_automatic_position
+            )
+            self.automatic_tracker.position_unchanged.connect(
+                self.state.confirm_position
             )
             self.automatic_tracker.status_changed.connect(
                 lambda status: self.main_window.set_automatic_tracking_status(
@@ -269,6 +273,9 @@ class ApplicationController:
             "toggle_player_centered": self.main_window.toggle_player_centered,
             "increase_opacity": lambda: self.main_window.change_overlay_opacity(0.05),
             "decrease_opacity": lambda: self.main_window.change_overlay_opacity(-0.05),
+            "nearest_water": lambda: self.main_window.waypoint_to_nearest("water"),
+            "nearest_sanctuary": lambda: self.main_window.waypoint_to_nearest("sanctuaries"),
+            "nearest_salt_lick": lambda: self.main_window.waypoint_to_nearest("salt_licks"),
         }
         callback = callbacks.get(action)
         if callback:

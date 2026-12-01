@@ -92,6 +92,9 @@ _SHORTCUT_LABELS = {
     "toggle_player_centered": "Toggle player-centered Mini Map",
     "increase_opacity": "Increase overlay opacity",
     "decrease_opacity": "Decrease overlay opacity",
+    "nearest_water": "Waypoint to nearest water",
+    "nearest_sanctuary": "Waypoint to nearest sanctuary",
+    "nearest_salt_lick": "Waypoint to nearest salt lick",
 }
 
 

@@ -21,6 +21,7 @@ class ClipboardCoordinateMonitor(QObject):
     """
 
     position_copied = Signal(object)
+    position_unchanged = Signal()
 
     def __init__(self, clipboard: QClipboard) -> None:
         super().__init__()
@@ -35,6 +36,7 @@ class ClipboardCoordinateMonitor(QObject):
             return
         text = mime_data.text()
         if text == self._last_valid_text:
+            self.position_unchanged.emit()
             return
         try:
             parsed = parse_coordinates(text)

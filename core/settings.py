@@ -80,6 +80,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "toggle_player_centered": "Ctrl+Shift+P",
         "increase_opacity": "Ctrl+Shift+PageUp",
         "decrease_opacity": "Ctrl+Shift+PageDown",
+        "nearest_water": "Ctrl+Shift+1",
+        "nearest_sanctuary": "Ctrl+Shift+2",
+        "nearest_salt_lick": "Ctrl+Shift+3",
     },
 }
 

@@ -142,3 +142,125 @@ def nearest_named_poi(
                 heading=heading,
             )
     return nearest
+
+
+@dataclass(frozen=True, slots=True)
+class NearestTarget:
+    """The closest point of a destination; distance 0 means already there."""
+
+    name: str
+    x: float
+    y: float
+    distance: float
+
+
+def format_fix_age(seconds: float) -> str:
+    if seconds < 60.0:
+        return f"{int(seconds) // 10 * 10} s ago"
+    minutes = int(seconds // 60)
+    return f"{minutes} min ago" if minutes < 60 else f"{minutes // 60} h ago"
+
+
+def _world_point(value: Any) -> tuple[float, float] | None:
+    try:
+        x, y = float(value[0]), float(value[1])
+    except (TypeError, ValueError, IndexError):
+        return None
+    return (x, y) if math.isfinite(x) and math.isfinite(y) else None
+
+
+def nearest_point_target(
+    player: Position, items: Sequence[Mapping[str, Any]], default_name: str
+) -> NearestTarget | None:
+    nearest: NearestTarget | None = None
+    for item in items:
+        point = _world_point(item.get("position"))
+        if point is None:
+            continue
+        distance = math.hypot(point[0] - player.x, point[1] - player.y)
+        if nearest is None or distance < nearest.distance:
+            name = item.get("name")
+            label = name.strip() if isinstance(name, str) and name.strip() else default_name
+            nearest = NearestTarget(label, point[0], point[1], distance)
+    return nearest
+
+
+def _closest_on_segment(
+    px: float, py: float, a: tuple[float, float], b: tuple[float, float]
+) -> tuple[float, float]:
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length_squared = dx * dx + dy * dy
+    if length_squared == 0.0:
+        return a
+    t = max(0.0, min(1.0, ((px - a[0]) * dx + (py - a[1]) * dy) / length_squared))
+    return a[0] + t * dx, a[1] + t * dy
+
+
+def _inside_polygon(px: float, py: float, polygon: Sequence[tuple[float, float]]) -> bool:
+    inside = False
+    previous = polygon[-1]
+    for current in polygon:
+        if (current[1] > py) != (previous[1] > py):
+            crossing = previous[0] + (py - previous[1]) * (current[0] - previous[0]) / (
+                current[1] - previous[1]
+            )
+            if px < crossing:
+                inside = not inside
+        previous = current
+    return inside
+
+
+def _closest_in_zone(
+    player: Position, zone: Mapping[str, Any]
+) -> tuple[float, float, float] | None:
+    """Return the zone's closest point to the player and its distance."""
+
+    if "polygon" in zone:
+        raw = zone.get("polygon")
+        polygon = [_world_point(point) for point in raw] if isinstance(raw, list) else []
+        if len(polygon) < 3 or any(point is None for point in polygon):
+            return None
+        points: list[tuple[float, float]] = polygon  # type: ignore[assignment]
+        if _inside_polygon(player.x, player.y, points):
+            return player.x, player.y, 0.0
+        best: tuple[float, float, float] | None = None
+        for index, start in enumerate(points):
+            x, y = _closest_on_segment(
+                player.x, player.y, start, points[(index + 1) % len(points)]
+            )
+            distance = math.hypot(x - player.x, y - player.y)
+            if best is None or distance < best[2]:
+                best = (x, y, distance)
+        return best
+    centre = _world_point(zone.get("position"))
+    try:
+        radius = float(zone.get("radius", 0.0))
+    except (TypeError, ValueError):
+        return None
+    if centre is None or radius <= 0.0:
+        return None
+    dx, dy = player.x - centre[0], player.y - centre[1]
+    from_centre = math.hypot(dx, dy)
+    if from_centre <= radius:
+        return player.x, player.y, 0.0
+    scale = radius / from_centre
+    return centre[0] + dx * scale, centre[1] + dy * scale, from_centre - radius
+
+
+def nearest_zone_target(
+    player: Position,
+    zones: Sequence[Mapping[str, Any]],
+    individual: Mapping[str, Any],
+    default_name: str,
+) -> NearestTarget | None:
+    """Find the closest edge of a zone, skipping zones the player has hidden."""
+
+    nearest: NearestTarget | None = None
+    for zone in zones:
+        name = str(zone.get("name") or default_name)
+        if individual.get(name, True) is False:
+            continue
+        closest = _closest_in_zone(player, zone)
+        if closest is not None and (nearest is None or closest[2] < nearest.distance):
+            nearest = NearestTarget(name, *closest)
+    return nearest

@@ -260,6 +260,7 @@ class AutomaticCoordinateTracker(QObject):
     """Capture the configured pixels and emit only confirmed valid positions."""
 
     position_detected = Signal(object)
+    position_unchanged = Signal()
     status_changed = Signal(str)
     unavailable = Signal(str)
 
@@ -439,6 +440,7 @@ class AutomaticCoordinateTracker(QObject):
             return
         if state == "duplicate":
             self._set_status("Automatic tracking: coordinates unchanged")
+            self.position_unchanged.emit()
             return
 
         position = Position.now(parsed.x, parsed.y, parsed.z)

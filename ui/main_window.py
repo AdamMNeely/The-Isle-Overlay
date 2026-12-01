@@ -28,14 +28,19 @@ from core.coordinate_transform import MapCalibration, save_calibration
 from core.data_loader import LayerRepository
 from core.models import Position, Waypoint
 from core.navigation import (
+    NearestTarget,
     cardinal_direction,
     format_distance,
+    format_fix_age,
     heading_degrees,
     nearest_named_poi,
+    nearest_point_target,
+    nearest_zone_target,
     planar_distance,
 )
 from core.settings import SettingsStore
 from core.screen_capture import CaptureRegion
+from core.water_map import WaterMap
 from ui.layer_panel import LayerPanel
 from ui.map_canvas import MapCanvas
 from ui.map_fonts import build_map_label_font
@@ -76,6 +81,7 @@ class MainWindow(QMainWindow):
         self.mini_map: MiniMapWindow | None = None
         self._ocr_setup_dialog: OcrSetupDialog | None = None
         self._enable_automatic_after_setup = False
+        self._water_map: WaterMap | None = None
 
         self.setWindowTitle("The Isle Companion — Full Map")
         self.resize(1280, 820)
@@ -89,6 +95,11 @@ class MainWindow(QMainWindow):
         state.waypoint_changed.connect(self._update_navigation_labels)
         state.layers_changed.connect(self._update_nearest_poi)
         state.settings_changed.connect(self._on_settings_changed)
+        state.position_confirmed.connect(self._refresh_fix_age)
+        self._fix_age_timer = QTimer(self)
+        self._fix_age_timer.setInterval(1000)
+        self._fix_age_timer.timeout.connect(self._refresh_fix_age)
+        self._fix_age_timer.start()
         QTimer.singleShot(0, self.map_canvas.reset_view)
 
     def attach_mini_map(self, mini_map: MiniMapWindow) -> None:
@@ -169,6 +180,23 @@ class MainWindow(QMainWindow):
         waypoint_button.setMenu(waypoint_menu)
         toolbar.addWidget(waypoint_button)
 
+        nearest_button = QToolButton()
+        nearest_button.setText("Find Nearest")
+        nearest_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        nearest_button.setToolTip("Set a waypoint to the closest water, sanctuary or salt lick")
+        nearest_menu = QMenu(nearest_button)
+        for label, kind in (
+            ("Water", "water"),
+            ("Sanctuary", "sanctuaries"),
+            ("Salt lick", "salt_licks"),
+        ):
+            action = nearest_menu.addAction(label)
+            action.triggered.connect(
+                lambda _checked=False, target=kind: self.waypoint_to_nearest(target)
+            )
+        nearest_button.setMenu(nearest_menu)
+        toolbar.addWidget(nearest_button)
+
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         toolbar.addWidget(spacer)
@@ -247,8 +275,7 @@ class MainWindow(QMainWindow):
     def _on_position_changed(self, current: Position, previous: Position | None) -> None:
         self.clipboard_status.setText("Position updated")
         self.coordinate_label.setText(f"X {current.x:,.3f}    Y {current.y:,.3f}    Z {current.z:,.3f}")
-        local_time = current.timestamp.astimezone()
-        self.update_time.setText(f"Last update: {local_time:%H:%M:%S}")
+        self._refresh_fix_age()
         if previous is None:
             self.previous_label.setText("Previous: —")
             self.heading_label.setText("Heading: —")
@@ -319,6 +346,80 @@ class MainWindow(QMainWindow):
         self.distance_label.setText(
             f"{waypoint.name}: {format_distance(distance)} · {cardinal_direction(heading)} "
             f"{heading:.0f}°" if heading is not None else f"{waypoint.name}: reached"
+        )
+
+    @Slot()
+    def _refresh_fix_age(self) -> None:
+        current = self.state.current_position
+        if current is None:
+            return
+        age = self.state.fix_age()
+        stale = age is not None and age >= AppState.STALE_AFTER_S
+        age_text = format_fix_age(age) if stale and age is not None else None
+        local_time = current.timestamp.astimezone()
+        self.update_time.setText(
+            f"Last update: {local_time:%H:%M:%S}"
+            + (f" · position {age_text}" if age_text else "")
+        )
+        self.map_canvas.set_fix_age_text(age_text)
+        if self.mini_map is not None:
+            self.mini_map.map_canvas.set_fix_age_text(age_text)
+
+    def _nearest_target(self, kind: str, player: Position) -> NearestTarget | None:
+        layers = self.repository.layers
+        if kind == "sanctuaries":
+            zone = nearest_zone_target(
+                player,
+                layers.get("sanctuaries", []),
+                self.state.settings.get("individual_sanctuaries", {}),
+                "Sanctuary",
+            )
+            if zone is None:
+                return None
+            return NearestTarget(f"Sanctuary: {zone.name}", zone.x, zone.y, zone.distance)
+        if kind == "salt_licks":
+            return nearest_point_target(player, layers.get("salt_licks", []), "Salt lick")
+        if self._water_map is None:
+            named = []
+            for item in layers.get("water", []):
+                try:
+                    named.append((float(item["position"][0]), float(item["position"][1])))
+                except (KeyError, TypeError, ValueError, IndexError):
+                    continue
+            self._water_map = WaterMap.from_raster(
+                self.project_root / "assets" / "map" / "gateway_water.webp",
+                self.calibration,
+                named,
+            )
+        found = self._water_map.nearest(player.x, player.y) if self._water_map else None
+        if found is None:
+            return None
+        x, y, distance = found
+        # Name the water after the closest named lake or river, if one is near.
+        label = nearest_point_target(
+            Position(x, y, player.z, player.timestamp), layers.get("water", []), "Water"
+        )
+        near_label = label is not None and label.distance <= 100_000.0
+        name = f"Water: {label.name}" if near_label and label is not None else "Water"
+        return NearestTarget(name, x, y, distance)
+
+    def waypoint_to_nearest(self, kind: str) -> None:
+        player = self.state.current_position
+        if player is None:
+            self.statusBar().showMessage("Copy your coordinates first", 3000)
+            return
+        target = self._nearest_target(kind, player)
+        noun = {"water": "water", "sanctuaries": "sanctuary", "salt_licks": "salt lick"}[kind]
+        if target is None:
+            self.statusBar().showMessage(f"No {noun} found in the map data", 3000)
+            return
+        # Within about one water-raster cell counts as already there.
+        if target.distance < 1_500.0:
+            self.statusBar().showMessage(f"You're already at {target.name}", 4000)
+            return
+        self.state.set_waypoint(Waypoint(name=target.name, x=target.x, y=target.y, z=player.z))
+        self.statusBar().showMessage(
+            f"Waypoint set: {target.name}, {format_distance(target.distance)}", 4000
         )
 
     @Slot(float, float)
@@ -535,6 +636,7 @@ class MainWindow(QMainWindow):
             self.mini_map.map_canvas.render_static_layers()
         self._update_nearest_poi()
         self._replace_layer_panel()
+        self._water_map = None
         self.statusBar().showMessage("Local map data reloaded", 2500)
 
     def open_how_to_use(self) -> None:
@@ -562,6 +664,7 @@ class MainWindow(QMainWindow):
         except OSError as exc:
             QMessageBox.warning(self, "Calibration", f"Calibration could not be saved:\n{exc}")
         self.map_canvas.set_calibration(self.calibration)
+        self._water_map = None
         self.state.apply_breadcrumb_limit(int(self.state.settings["breadcrumb_max_points"]))
         if self.mini_map:
             self.mini_map.set_calibration(self.calibration)

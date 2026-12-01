@@ -16,6 +16,15 @@ This fork is based on [hartwin-journey/The-Isle-Overlay](https://github.com/hart
 | Setup | Manual venv + pip | `sh run.sh` does everything |
 | App launcher entry | ❌ | ✅ added automatically |
 
+New on both platforms: **Find Nearest** water, sanctuary or salt lick, and a marker that shows when your position is out of date.
+
+### Find Nearest and position age (all platforms)
+
+- **Find Nearest** in the Full Map toolbar sets a waypoint to the closest water, sanctuary or salt lick (Windows shortcuts `Ctrl+Shift+1`, `2`, `3`).
+  - Water is found from the water map itself, to about 11 m, not from the lake and river name labels, which can be hundreds of metres from the shore. Cave pools that are not on the water map are included.
+  - Sanctuaries are measured to their nearest edge, and ones hidden under **Individual zone filters** are skipped.
+- **Position age:** your position only updates when you open Tab or copy your location. After 30 seconds without a new read, the player marker fades on both maps and shows how old it is (e.g. "2 min ago"). An unchanged read, such as standing still with Tab open, counts as fresh.
+
 ### Automatic Tracking on Linux
 
 - **OCR engine:** Tesseract is used on Linux and macOS through a small `OcrEngine` interface. Windows keeps its built-in OCR. Images are passed through stdin/stdout and never written to disk. If Tesseract is missing, the app shows the install command for your distro. Set `TESSERACT_CMD` if `tesseract` is not on your `PATH`.
@@ -66,7 +75,7 @@ This fork is based on [hartwin-journey/The-Isle-Overlay](https://github.com/hart
 
 ### Tests and fixes
 
-- New tests cover the tracker, environment detection, launcher, Linux OCR, the Wayland overlay and the X11 overlay.
+- New tests cover the tracker, environment detection, launcher, Linux OCR, the Wayland overlay, the X11 overlay, Find Nearest and position age.
 - The calibration hash test now normalises line endings, so it passes on Linux/macOS checkouts and Ubuntu CI. It used to fail there because the hash was recorded from a CRLF Windows checkout.
 - Tests create a full `QApplication`, so they pass in any order.
 
@@ -119,6 +128,7 @@ It supports:
 
 * Player position
 * Breadcrumb trail
+* How old your position is: after 30 seconds without a new read, the player marker fades and shows its age
 * Active waypoint
 * Enabled map layers
 * Nearest named POI
@@ -145,6 +155,8 @@ The waypoint also appears on the Mini Map, making it easier to navigate toward a
 When your position is known, the app displays the waypoint distance and direction.
 
 Waypoints can also be saved as custom local markers.
+
+**Find Nearest** in the toolbar sets a waypoint to the closest water, sanctuary or salt lick.
 
 ### Position tracking
 
@@ -375,6 +387,9 @@ Windows supports configurable global shortcuts.
 | `Ctrl+Shift+P`        | Toggle Mini Map player follow |
 | `Ctrl+Shift+PageUp`   | Increase Mini Map opacity     |
 | `Ctrl+Shift+PageDown` | Decrease Mini Map opacity     |
+| `Ctrl+Shift+1`        | Waypoint to nearest water     |
+| `Ctrl+Shift+2`        | Waypoint to nearest sanctuary |
+| `Ctrl+Shift+3`        | Waypoint to nearest salt lick |
 
 Shortcuts can be changed in Settings.
 

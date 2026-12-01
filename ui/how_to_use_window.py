@@ -69,6 +69,7 @@ class HowToUseDialog(QDialog):
           <li><b>Center Player:</b> jumps back to your latest known position.</li>
           <li><b>Waypoint:</b> right-click the map, or use the Waypoint menu, to place, save, or remove a destination.</li>
           <li><b>Clear Trail:</b> wipes the breadcrumb trail for the current session.</li>
+          <li><b>Find Nearest:</b> sets a waypoint to the closest water, sanctuary, or salt lick.</li>
         </ul>
         """
 
@@ -102,6 +103,7 @@ class HowToUseDialog(QDialog):
           <li>Use <b>Capture and preview</b> before saving, especially after changing resolution or UI scale.</li>
           <li>Save the capture area, then turn <b>Automatic Tracking</b> on.</li>
           <li>On Wayland, selecting an area shows a frozen snapshot of your screen to drag on. Screen capture uses <b>grim</b> if installed, otherwise your desktop's screenshot portal.</li>
+          <li>Your position only updates when coordinates are read. After 30 seconds without a new read, the player marker fades and shows how old it is.</li>
           <li>OCR stays on your PC. Nothing is uploaded.</li>
         </ul>
         """

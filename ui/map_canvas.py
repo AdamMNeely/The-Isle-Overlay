@@ -104,6 +104,9 @@ class MapCanvas(QGraphicsView):
         self._press_position: QPoint | None = None
         self._groups: dict[str, QGraphicsItemGroup] = {}
         self._poi_labels: list[QGraphicsSimpleTextItem] = []
+        self._player_items: list[QGraphicsItem] = []
+        self._fix_age_label: QGraphicsSimpleTextItem | None = None
+        self._fix_age_text: str | None = None
 
         self.setScene(QGraphicsScene(self))
         self.setRenderHints(
@@ -654,7 +657,52 @@ class MapCanvas(QGraphicsView):
             group.addToGroup(shadow)
             group.addToGroup(halo)
             group.addToGroup(player)
+            age_label = QGraphicsSimpleTextItem()
+            age_label.setBrush(QBrush(QColor("#e9fcff")))
+            age_outline = QPen(QColor(4, 10, 14, 235), 1.15)
+            age_outline.setCosmetic(True)
+            age_label.setPen(age_outline)
+            age_label.setFont(
+                build_map_label_font(
+                    self.state.settings,
+                    int(
+                        self.state.settings[
+                            "poi_label_font_size_mini"
+                            if self.compact
+                            else "poi_label_font_size_full"
+                        ]
+                    ),
+                )
+            )
+            age_label.setPos(pixel_x + 16, pixel_y - 8)
+            age_label.setFlag(
+                QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations,
+                True,
+            )
+            group.addToGroup(age_label)
+            self._player_items = [shadow, halo, player]
+            self._fix_age_label = age_label
+        else:
+            self._player_items = []
+            self._fix_age_label = None
+        self._apply_fix_age()
         self.refresh_visibility()
+
+    def set_fix_age_text(self, text: str | None) -> None:
+        """Fade the player marker and label it while its position is stale."""
+
+        if text == self._fix_age_text:
+            return
+        self._fix_age_text = text
+        self._apply_fix_age()
+
+    def _apply_fix_age(self) -> None:
+        stale = self._fix_age_text is not None
+        for item in self._player_items:
+            item.setOpacity(0.4 if stale else 1.0)
+        if self._fix_age_label is not None:
+            self._fix_age_label.setText(self._fix_age_text or "")
+            self._fix_age_label.setVisible(stale)
 
     def render_waypoint(self) -> None:
         self._clear_group("waypoint_route")

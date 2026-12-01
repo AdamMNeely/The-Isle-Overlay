@@ -12,7 +12,9 @@ def test_clipboard_monitor_emits_only_valid_new_coordinates():
     clipboard = app.clipboard()
     monitor = ClipboardCoordinateMonitor(clipboard)
     received = []
+    unchanged = []
     monitor.position_copied.connect(received.append)
+    monitor.position_unchanged.connect(lambda: unchanged.append(True))
 
     clipboard.setText("ordinary unrelated clipboard text")
     app.processEvents()
@@ -27,6 +29,7 @@ def test_clipboard_monitor_emits_only_valid_new_coordinates():
     clipboard.setText(valid)
     app.processEvents()
     assert len(received) == 1
+    assert unchanged
 
     clipboard.setText("-10, 20, 30")
     app.processEvents()

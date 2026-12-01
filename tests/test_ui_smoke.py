@@ -1,11 +1,13 @@
 import copy
 import json
+import math
 import os
 from datetime import datetime, timezone
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import pytest
 from PySide6.QtCore import QPoint, QPointF, QTimer, Qt
 from PySide6.QtGui import QFont
 from PySide6.QtTest import QTest
@@ -440,4 +442,52 @@ def test_ocr_setup_retains_a_completed_screen_selection():
     assert dialog.current_region() == selected
     dialog.reject()
     dialog.deleteLater()
+    app.processEvents()
+
+
+def test_find_nearest_sets_waypoints_and_stale_positions_are_marked(tmp_path):
+    app = QApplication.instance() or QApplication([])
+    root = Path(__file__).resolve().parents[1]
+    settings = copy.deepcopy(DEFAULT_SETTINGS)
+    store = SettingsStore(tmp_path / "settings.json")
+    store.values = settings
+    calibration = load_calibration(root / "assets" / "map" / "calibration.json")
+    repository = LayerRepository(root / "data")
+    state = AppState(settings)
+    window = MainWindow(root, store, calibration, repository, state)
+    mini_map = MiniMapWindow(root / "assets" / "map" / "gateway.webp", calibration, repository, state)
+    window.attach_mini_map(mini_map)
+
+    window.waypoint_to_nearest("water")
+    assert state.active_waypoint is None
+
+    state.update_position(Position(0, 0, 0, datetime.now(timezone.utc)))
+    window.waypoint_to_nearest("salt_licks")
+    assert state.active_waypoint.name == "Salt Lick 12"
+    window.waypoint_to_nearest("sanctuaries")
+    assert state.active_waypoint.name == "Sanctuary: Highland North"
+    window.waypoint_to_nearest("water")
+    assert state.active_waypoint.name.startswith("Water")
+    waypoint = state.active_waypoint
+    assert math.hypot(waypoint.x, waypoint.y) == pytest.approx(78_700, rel=0.05)
+
+    canvases = (window.map_canvas, mini_map.map_canvas)
+    window._refresh_fix_age()
+    assert all(not canvas._fix_age_label.isVisible() for canvas in canvases)
+    state.last_fix_at -= 125
+    window._refresh_fix_age()
+    for canvas in canvases:
+        assert canvas._fix_age_label.isVisible()
+        assert canvas._fix_age_label.text() == "2 min ago"
+        assert canvas._player_items[-1].opacity() < 1
+    assert "position 2 min ago" in window.update_time.text()
+
+    state.confirm_position()
+    assert all(not canvas._fix_age_label.isVisible() for canvas in canvases)
+    assert window.map_canvas._player_items[-1].opacity() == 1
+
+    mini_map.close()
+    window.close()
+    window.deleteLater()
+    mini_map.deleteLater()
     app.processEvents()

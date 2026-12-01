@@ -6,6 +6,8 @@ Automated tests use offscreen Qt. Before a release, run these checks on real Win
 
 - Launch with a fresh config; fit, pan, zoom, and copy a game location.
 - Place a waypoint, move the player, save a marker, and clear the waypoint.
+- Use Find Nearest for water, sanctuary and salt lick from a few places, including inside a sanctuary and near the volcano caves; check the waypoint lands where you would go in game.
+- Leave the position unread for over 30 seconds: both maps fade the marker and show its age; opening Tab again (even without moving) clears it.
 - Toggle layers and breadcrumbs from the panel and shortcuts; confirm both maps and checkboxes agree.
 - Hide/show the Full Map and restart; confirm the Layers preference is preserved.
 - Check toolbar overflow and navigation text at 820 × 560 and at 125%, 150%, and 200% display scaling.
