@@ -73,8 +73,6 @@ class MainWindow(QMainWindow):
         self.windows_features = (
             os.name == "nt" if windows_features is None else bool(windows_features)
         )
-        # OCR tracking runs everywhere (Windows OCR or Tesseract); global
-        # shortcuts remain Windows-only and keep using windows_features.
         self.automatic_tracking_features = bool(automatic_tracking_features)
         self.tray_available = False
         self.mini_map: MiniMapWindow | None = None

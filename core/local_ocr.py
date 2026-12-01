@@ -317,8 +317,7 @@ class TesseractOcrEngine:
                     "stdout",
                     "-l",
                     self.language,
-                    # Treat the capture as one uniform block of text; the
-                    # coordinate panel may span one or two lines.
+                    # The coordinate panel may span one or two lines.
                     "--psm",
                     "6",
                     "--dpi",

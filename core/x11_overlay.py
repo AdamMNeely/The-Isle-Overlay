@@ -1,19 +1,8 @@
-"""Overlay windows for GNOME on Wayland, via XWayland.
+"""Override-redirect XWayland overlay windows for GNOME on Wayland.
 
-GNOME does not implement wlr-layer-shell, and its Wayland clients cannot ask
-to stay above other windows or appear on every workspace. GNOME still runs X11
-applications through XWayland, though, and X11 lets a window bypass the window
-manager ("override-redirect", as used by menus and tooltips). Mutter draws such
-windows in its top-most layer, above fullscreen windows, and they are not tied
-to any workspace. Click-through uses an empty X11 input shape, which Qt sets
-for ``WindowTransparentForInput``.
-
-Qt picks one display system per process, so on GNOME Wayland the whole app
-runs under XWayland (``QT_QPA_PLATFORM=xcb``). This must be decided before the
-QApplication exists; see :func:`prefer_xwayland_for_overlays`.
-
-Set ``ISLE_COMPANION_X11_OVERLAY=0`` to disable this, or ``=1`` to use the
-override-redirect overlay on other X11 desktops too.
+GNOME has no layer-shell, but Mutter draws override-redirect windows above
+fullscreen windows on every workspace. ``ISLE_COMPANION_X11_OVERLAY=0``
+disables this; ``=1`` uses it on other X11 desktops too.
 """
 
 from __future__ import annotations

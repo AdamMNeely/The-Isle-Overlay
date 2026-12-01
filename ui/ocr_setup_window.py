@@ -64,12 +64,7 @@ from core.x11_overlay import x11_overlay_active
 class ScreenRegionSelector(QWidget):
     """Temporary desktop overlay used only for region selection.
 
-    Without a backdrop it is a transparent window spanning every monitor
-    (Windows, macOS, X11). Wayland does not let applications place windows at
-    global positions, so there one selector per monitor shows a frozen
-    screenshot of that monitor. It is a layer-shell overlay where supported,
-    an X11 override-redirect window on GNOME, and a fullscreen window
-    otherwise, so it appears above a fullscreen game.
+    On Wayland there is one per monitor, showing a frozen screenshot.
     """
 
     region_selected = Signal(object)
@@ -102,9 +97,6 @@ class ScreenRegionSelector(QWidget):
         self.setCursor(Qt.CursorShape.CrossCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setGeometry(self._virtual_geometry)
-        # On layer-shell compositors the picker is an overlay that appears
-        # above the game on whichever workspace is showing. A normal window
-        # could open behind a fullscreen game instead.
         self.layer_overlay = (
             WaylandLayerOverlay.create(
                 self, namespace="isle-companion-area-picker", keyboard=True
@@ -114,8 +106,6 @@ class ScreenRegionSelector(QWidget):
         )
         if self.layer_overlay is not None:
             self.layer_overlay.set_interactive(True)
-        # GNOME (via XWayland): bypass the window manager so the picker
-        # cannot open behind a fullscreen game.
         self._x11_overlay = (
             screen is not None and self.layer_overlay is None and x11_overlay_active()
         )
@@ -153,8 +143,7 @@ class ScreenRegionSelector(QWidget):
     def _local_to_global(self, selection: QRect) -> QRect:
         if self._screen is None or self.width() <= 0 or self.height() <= 0:
             return selection.translated(self._virtual_geometry.topLeft())
-        # Full screen widgets match the monitor's logical size; scale anyway
-        # in case the compositor resized the surface.
+        # The compositor may have resized the surface.
         scale_x = self._virtual_geometry.width() / self.width()
         scale_y = self._virtual_geometry.height() / self.height()
         return QRect(
@@ -177,7 +166,6 @@ class ScreenRegionSelector(QWidget):
             painter.drawPixmap(self.rect(), self._backdrop)
             painter.fillRect(self.rect(), QColor(3, 9, 13, 150))
             if not self._selection.isNull():
-                # Show the frozen pixels undimmed inside the selection.
                 sx = self._backdrop.width() / max(1, self.width())
                 sy = self._backdrop.height() / max(1, self.height())
                 selection = self._selection
@@ -351,8 +339,6 @@ class OcrSetupDialog(QDialog):
         self.select_button.clicked.connect(self._select_area)
         self.preview_button = QPushButton("Capture and preview")
         self.preview_button.clicked.connect(self._preview_current_area)
-        # A countdown lets the player switch to the game first, e.g. when the
-        # game is fullscreen or on another workspace/virtual desktop.
         self.delay_field = QSpinBox()
         self.delay_field.setRange(0, 15)
         self.delay_field.setSuffix(" s")
@@ -409,8 +395,6 @@ class OcrSetupDialog(QDialog):
         support_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(support_label)
 
-        # On Linux, list anything this desktop still needs, with the exact
-        # install command for the detected distribution.
         missing = detect_environment().missing
         if missing:
             lines = [
@@ -473,10 +457,8 @@ class OcrSetupDialog(QDialog):
 
     def _hide_companion_windows(self) -> None:
         if self._wayland:
-            # Re-showing a hidden Wayland window maps it as a new window on
-            # the *current* workspace, i.e. behind the game. Leave ordinary
-            # windows where they are (the countdown lets the player switch to
-            # the game) and only hide overlays, which have no workspace.
+            # A re-shown Wayland window opens on the current workspace, behind
+            # the game, so only overlays (which have no workspace) are hidden.
             self._windows_to_restore = [
                 widget
                 for widget in QApplication.topLevelWidgets()
@@ -569,7 +551,6 @@ class OcrSetupDialog(QDialog):
 
     def _show_selectors(self) -> None:
         if self._wayland:
-            # Freeze each monitor first: the selector covers the screen fully.
             try:
                 selectors = [
                     ScreenRegionSelector(

@@ -33,8 +33,7 @@ def _single_labeled_ocr_value(text: str, labels: str) -> str | None:
 
     pattern = re.compile(
         rf"(?<![A-Za-z])(?:{labels})\s*[:=]\s*"
-        # A value followed by a space and more digits means OCR split one
-        # number (e.g. a dropped decimal point); never accept a fragment.
+        # Reject a number OCR split in two, e.g. at a dropped decimal point.
         rf"(?P<value>{_OCR_NUMBER})(?![\d.,A-Za-z])(?!\s+\d)",
         re.IGNORECASE,
     )
@@ -42,20 +41,15 @@ def _single_labeled_ocr_value(text: str, labels: str) -> str | None:
     return values[0] if len(values) == 1 else None
 
 
-# The game always prints coordinates with digit grouping and three decimals
-# (e.g. -208,961.288). The layout fallback below accepts only this exact form.
+# The game's coordinate format, e.g. -208,961.288.
 _GAME_NUMBER = r"-?\d{1,3}(?:,\d{3})*\.\d{3}"
 _ALT_LABEL = r"Alt(?:itude)?|Ait"
 
 
 def _status_report_by_layout(text: str) -> tuple[str, str, str] | None:
-    """Read the Lat/Alt and Long lines by position when a label is clipped.
+    """Read values by panel layout when a tight capture clips "Lat"/"Long".
 
-    A capture box drawn tightly can cut the first letters off "Lat" and
-    "Long", sometimes including the colon (OCR then sees e.g. "I_Et:", "it"
-    or "ong:"). The panel layout is fixed: one line holds ``LAT  Alt: ALT``
-    and another holds ``LONG``. Each value must be a complete, well-formed
-    game number; nothing is repaired or guessed.
+    Each value must be a complete game-format number; nothing is guessed.
     """
 
     alt_lines = []
@@ -149,18 +143,13 @@ def parse_coordinates_from_ocr(text: str) -> ParsedCoordinates:
 class CoordinateConfirmation:
     """Confirm consecutive plausible reads and suppress exact duplicates.
 
-    A position far from the last confirmed one (further than the player could
-    have travelled in the elapsed time) needs ``jump_reads`` consistent reads
-    instead of ``required_reads``. Real teleports such as respawning are still
-    accepted after a few seconds, while a misread that repeats for two frames
-    (e.g. a dropped digit separator) no longer moves the player across the map.
+    An implausibly far jump needs ``jump_reads`` consistent reads instead.
     """
 
     # Generous upper bound on travel speed, in world units per second.
     MAX_TRAVEL_SPEED = 2_000.0
     JUMP_ALLOWANCE = 10_000.0
-    # A read that could not be parsed says nothing about the pending
-    # candidate, so the candidate survives unreadable frames for this long.
+    # How long a pending read survives unreadable frames.
     CANDIDATE_TTL_S = 4.0
 
     def __init__(
@@ -245,9 +234,8 @@ class _OcrWorker(QRunnable):
         self.sequence = sequence
         self.engine = engine
         self.png_bytes = png_bytes
-        # Owned by the tracker, not the worker: a per-worker signal object can
-        # be freed with the auto-deleted runnable before its queued result is
-        # delivered, which would leave the tracker waiting forever.
+        # Owned by the tracker: a per-worker signal object can be freed with its
+        # auto-deleted runnable before the queued result is delivered.
         self.signals = signals
 
     @Slot()
@@ -275,12 +263,9 @@ class AutomaticCoordinateTracker(QObject):
     status_changed = Signal(str)
     unavailable = Signal(str)
 
-    # OCR normally takes well under a second and Tesseract is killed after
-    # 10 s, so a read pending longer than this was lost.
+    # Tesseract is killed after 10 s, so a read pending longer was lost.
     STALL_TIMEOUT_S = 15.0
-    # Delay before the follow-up read that confirms a new position.
     CONFIRM_POLL_MS = 250
-    # While reads keep failing, log what OCR sees at most this often.
     UNREADABLE_LOG_INTERVAL_S = 15.0
 
     def __init__(
@@ -297,7 +282,6 @@ class AutomaticCoordinateTracker(QObject):
         self._thread_pool = QThreadPool.globalInstance()
         self._worker_signals = _OcrWorkerSignals(self)
         self._worker_signals.finished.connect(self._on_ocr_finished)
-        # Workers stay referenced until they report back.
         self._workers: dict[int, _OcrWorker] = {}
         self._region: CaptureRegion | None = None
         self._confirmation = CoordinateConfirmation()
@@ -356,9 +340,7 @@ class AutomaticCoordinateTracker(QObject):
         if self._busy:
             if time.monotonic() - self._busy_since < self.STALL_TIMEOUT_S:
                 return
-            # The previous read never reported back. Abandon it (its late
-            # result is ignored via the sequence number) instead of waiting
-            # forever, which used to stop tracking until a restart.
+            # Lost read: its late result is ignored via the sequence number.
             LOGGER.warning(
                 "Automatic tracking: no OCR result after %.0f s; retrying",
                 self.STALL_TIMEOUT_S,
@@ -366,8 +348,7 @@ class AutomaticCoordinateTracker(QObject):
             self._workers.pop(self._sequence, None)
             self._sequence += 1
             self._busy = False
-        # Set before capturing: the Wayland portal waits in a nested event
-        # loop, during which the timer could otherwise start a second poll.
+        # Set first: the portal's nested event loop could start a second poll.
         self._busy = True
         self._busy_since = time.monotonic()
         sequence = self._sequence
@@ -375,8 +356,6 @@ class AutomaticCoordinateTracker(QObject):
             pixmap = self.capture_service.capture(self._region)
             png_bytes = self.capture_service.png_bytes_for_ocr(pixmap)
         except CaptureBackendUnavailable as exc:
-            # Capture worked when tracking started, so treat this as
-            # temporary: keep polling and re-detect capture methods.
             if sequence == self._sequence:
                 self._busy = False
                 self._confirmation.note_unreadable()
@@ -437,8 +416,6 @@ class AutomaticCoordinateTracker(QObject):
                 status != self._last_status
                 or now - self._last_unreadable_log >= self.UNREADABLE_LOG_INTERVAL_S
             ):
-                # Shows what the capture area contains during a failure
-                # streak (e.g. a clipped box or other text in the way).
                 self._last_unreadable_log = now
                 seen = " | ".join(
                     line.strip() for line in text.splitlines() if line.strip()
@@ -458,8 +435,6 @@ class AutomaticCoordinateTracker(QObject):
             )
         if state == "pending":
             self._set_status("Automatic tracking: confirming coordinates")
-            # Read again soon instead of waiting a full polling interval, so
-            # a position confirms in about half a second.
             QTimer.singleShot(self.CONFIRM_POLL_MS, self._poll)
             return
         if state == "duplicate":
@@ -480,7 +455,5 @@ class AutomaticCoordinateTracker(QObject):
         if value == self._last_status:
             return
         self._last_status = value
-        # Status changes are infrequent (deduplicated); logging them makes a
-        # stalled or failing tracker diagnosable from logs/companion.log.
         LOGGER.info("%s", value)
         self.status_changed.emit(value)

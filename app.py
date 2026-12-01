@@ -331,13 +331,11 @@ def main() -> int:
     )
     configure_logging(project_root)
     LOGGER.info("Application startup")
-    # Must happen before QApplication: on GNOME Wayland the app runs under
-    # XWayland so the Mini Map can stay above fullscreen games.
+    # Must run before QApplication exists.
     prefer_xwayland_for_overlays()
     app = QApplication(sys.argv)
     app.setApplicationName("The Isle Companion")
-    # Lets a launcher entry named the-isle-companion.desktop, if installed,
-    # pair the running windows with its icon (Wayland app_id / X11 class).
+    # Matches the launcher entry so the desktop shows the app icon.
     app.setDesktopFileName("the-isle-companion")
     app.setOrganizationName("Local")
     app.setWindowIcon(create_app_icon())

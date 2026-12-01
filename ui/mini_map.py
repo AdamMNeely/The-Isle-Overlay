@@ -123,8 +123,7 @@ class MiniMapControlStrip(QWidget):
             # path there and also gives X11 window managers their normal snapping
             # and multi-monitor behavior. Keep the manual move as a fallback for
             # platforms/plugins that do not implement startSystemMove().
-            # Overlays (layer-shell, or GNOME's unmanaged X11 window) have no
-            # window-manager window to move; the manual move below handles them.
+            # Overlays have no window-manager window to move.
             layer_overlay = getattr(self.window(), "layer_overlay", None)
             unmanaged = bool(getattr(self.window(), "x11_overlay", False))
             if os.name != "nt" and layer_overlay is None and not unmanaged:
@@ -282,17 +281,11 @@ class MiniMapWindow(QWidget):
         self.resize_handle.resize_requested.connect(self._resize_from_handle)
         self.resize_handle.resize_finished.connect(self._finish_resize)
 
-        # On Wayland compositors with layer-shell the Mini Map is drawn as an
-        # overlay that stays above the game on every workspace. Windows and
-        # X11 sessions keep an ordinary top-most window.
         self.layer_overlay = WaylandLayerOverlay.create(self, catch_outside=True)
         if self.layer_overlay is not None:
-            # In edit mode, clicking anywhere outside the Mini Map leaves it.
             self.layer_overlay.outside_clicked.connect(
                 lambda: self.set_interaction_enabled(False)
             )
-        # GNOME on Wayland has no layer-shell; there the app runs under
-        # XWayland and the Mini Map bypasses the window manager instead.
         self.x11_overlay = self.layer_overlay is None and x11_overlay_active()
         self._keep_on_top_timer = QTimer(self)
         self._keep_on_top_timer.setInterval(1500)
@@ -321,8 +314,7 @@ class MiniMapWindow(QWidget):
         return flags
 
     def _apply_window_flags(self, flags: Qt.WindowType) -> None:
-        # A layer-shell overlay has no native window: changing flags would
-        # only hide/re-show the widget, briefly unmapping the overlay.
+        # Changing flags would hide and re-show the overlay, unmapping it.
         if self.layer_overlay is not None:
             return
         self.setWindowFlags(flags)

@@ -1,13 +1,7 @@
-"""Detect the Linux desktop the app runs on and what it still needs.
+"""Detect the Linux desktop and what it still needs (Tesseract, grim, pywayland).
 
-Used at startup (logging and in-app hints) and by ``run.sh`` during setup:
-
-* ``python -m core.linux_environment wants-pywayland`` decides whether to install
-  the optional Mini Map overlay support for this desktop;
-* ``python -m core.linux_environment install-system`` installs missing system
-  packages (Tesseract, grim) with the distribution's package manager, asking
-  for the password through sudo or pkexec. Image-based systems and unknown
-  distributions are never modified; the app shows what to install instead.
+``run.sh`` uses ``python -m core.linux_environment wants-pywayland`` and
+``install-system`` during setup.
 """
 
 from __future__ import annotations

@@ -1,11 +1,4 @@
-"""Add The Isle Companion to the Linux app launcher (search bar / app menu).
-
-``run.sh`` runs ``tools/install_linux_launcher.py`` on every start. It writes
-a desktop entry and the app icon into the user's data directory
-(``$XDG_DATA_HOME``, normally ``~/.local/share``) when they are missing or
-point at an old location, and does nothing otherwise. Nothing is installed
-system-wide. Set ``ISLE_COMPANION_NO_LAUNCHER=1`` to skip it.
-"""
+"""Add The Isle Companion to the Linux app launcher (search bar / app menu)."""
 
 from __future__ import annotations
 

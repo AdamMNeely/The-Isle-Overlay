@@ -134,7 +134,6 @@ class GrimBackend:
         geometry = f"{rect.x()},{rect.y()} {rect.width()}x{rect.height()}"
         try:
             result = subprocess.run(
-                # PPM is uncompressed, so it is the cheapest format to pipe.
                 [self.executable, "-g", geometry, "-t", "ppm", "-"],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -257,8 +256,7 @@ class PortalBackend:
 
     @staticmethod
     def _crop(image: QImage, rect: QRect) -> QPixmap:
-        # The portal returns the whole desktop in device pixels. Map the
-        # logical region into it using the overall desktop scale.
+        # The portal returns the whole desktop in device pixels.
         desktop = ScreenCaptureService.virtual_geometry()
         if desktop.isEmpty():
             raise ScreenCaptureError("No monitor is available.")
@@ -300,8 +298,7 @@ class ScreenCaptureService:
         )
         self._unavailable_reasons: list[str] = []
         self._fixed_backends = backends is not None
-        # Methods that have produced at least one capture. A later failure of
-        # one of these is temporary, never a reason to drop it.
+        # Methods that have worked once are never dropped.
         self._proven: set[str] = set()
 
     def reset_backends(self) -> None:
@@ -379,7 +376,6 @@ class ScreenCaptureService:
                     raise ScreenCaptureError(
                         f"{backend.name} capture failed: {exc}"
                     ) from exc
-                # This method cannot work on this desktop; use the next one.
                 LOGGER.info("Screen capture via %s unavailable: %s", backend.name, exc)
                 self._unavailable_reasons.append(f"{backend.name}: {exc}")
                 self.backends.pop(0)

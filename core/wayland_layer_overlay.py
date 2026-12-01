@@ -1,22 +1,8 @@
-"""Show a Qt widget as a Wayland layer-shell overlay.
+"""Show a Qt widget as a Wayland layer-shell overlay above fullscreen games.
 
-Wayland compositors decide where ordinary windows go and keep them on one
-workspace, so a normal "always on top" window cannot follow the player onto
-the game's workspace or float above a fullscreen game. The wlr-layer-shell
-protocol exists for exactly this (panels, docks, on-screen displays): an
-overlay-layer surface belongs to a monitor rather than a workspace and is
-drawn above fullscreen windows. KDE Plasma, COSMIC and wlroots-based
-compositors (Sway, Hyprland, niri, river, ...) support it; GNOME does not
-(see ``core.x11_overlay`` for GNOME). The Mini Map and the OCR area picker
-both use this host.
-
-Qt (as bundled with PySide6) cannot give its own windows that role, so this
-host keeps the widget off screen (``WA_DontShowOnScreen``), renders it into a
-shared-memory buffer on a separate Wayland connection, and forwards pointer
-input back to the widget. Click-through mode is an empty input region, so the
-compositor sends every click straight to the game.
-
-Nothing here touches the game: it is an ordinary desktop overlay surface.
+PySide6's Qt cannot give its own windows the layer-shell role, so the widget
+is rendered off screen into a shared-memory buffer on a separate Wayland
+connection, with pointer input forwarded back to it.
 """
 
 from __future__ import annotations
@@ -75,8 +61,7 @@ _CURSOR_SHAPES = {
     Qt.CursorShape.WaitCursor: "wait",
 }
 
-# The widget is off screen, so Qt never reports when it repaints itself (map
-# updates, hover effects). Poll at this interval; unchanged frames are skipped.
+# Qt never reports repaints of an off-screen widget, so poll for them.
 _RENDER_INTERVAL_MS = 50
 # Coalesce redraws triggered by input/resize to roughly one per frame.
 _RENDER_COALESCE_MS = 16
@@ -161,7 +146,6 @@ class WaylandLayerOverlay(QObject):
     NAMESPACE = "isle-companion-minimap"
     CATCHER_NAMESPACE = "isle-companion-edit-catcher"
 
-    # Emitted when the click-catcher (see catch_outside) is clicked.
     outside_clicked = Signal()
 
     def __init__(
@@ -177,18 +161,13 @@ class WaylandLayerOverlay(QObject):
         super().__init__(widget)
         self.widget = widget
         self._namespace = namespace
-        # catch_outside: while interactive, cover the rest of the monitor with
-        # a transparent surface below the widget. A game that holds the mouse
-        # confines the cursor to itself and stops it crossing onto other
-        # surfaces; with the catcher the cursor is always over this app, so
-        # it can move straight onto the widget. Clicking the catcher emits
-        # outside_clicked. Keyboard focus is never taken.
+        # catch_outside: while interactive, a transparent surface covers the rest
+        # of the monitor so a game holding the mouse cannot keep the cursor away.
         self._catch_outside = catch_outside
         self._viewporter = globals_.get("wp_viewporter")
         self._catcher: dict[str, Any] | None = None
         self._over_catcher = False
-        # Exclusive keyboard focus (e.g. Esc in the area picker). The Mini Map
-        # never takes the keyboard, so the game keeps receiving every key.
+        # Only the area picker takes the keyboard (for Esc).
         self._wants_keyboard = keyboard
         self._keyboard: Any = None
         self._display = display
@@ -212,9 +191,7 @@ class WaylandLayerOverlay(QObject):
         self._opacity = 1.0
         self._output_name: str | None = None
         self._output_origin = QPoint(0, 0)
-        # Where the compositor has actually placed the surface. Pointer
-        # coordinates are relative to this, which lags behind widget.pos()
-        # while a move is in flight.
+        # Where the compositor placed the surface; lags widget.pos() during a move.
         self._confirmed_pos = QPoint(0, 0)
         # Keeps wl_display.sync callback proxies alive until they fire.
         self._sync_callbacks: list[Any] = []
@@ -230,11 +207,8 @@ class WaylandLayerOverlay(QObject):
         self._wheel_steps = 0.0
         self._wheel_pixels = 0.0
         self._wheel_horizontal = 0.0
-        # Drag tracking. Surface-local coordinates cannot be trusted while the
-        # surface itself moves (the compositor applies a move some time after
-        # the request), so the global pointer position during a press is
-        # integrated from relative motion instead. Without relative-pointer
-        # support the surface stays put during the press and moves on release.
+        # Surface-local coordinates are unreliable while the surface moves, so
+        # drags integrate relative motion, or move on release without it.
         self._drag_origin = QPoint()
         self._drag_global = QPointF()
         self._motion_pending = False
@@ -242,7 +216,6 @@ class WaylandLayerOverlay(QObject):
         seat = globals_.get("wl_seat")
         if seat is not None:
             seat.dispatcher["capabilities"] = self._seat_capabilities
-            # Apply the capabilities announced while connecting.
             self._seat_capabilities(seat, globals_["seat_capabilities"][0])
 
         self._notifier = QSocketNotifier(
@@ -265,8 +238,6 @@ class WaylandLayerOverlay(QObject):
         if app is not None:
             app.aboutToQuit.connect(self.close)
         self._flush()
-
-    # ------------------------------------------------------------------ setup
 
     @classmethod
     def create(
@@ -331,8 +302,7 @@ class WaylandLayerOverlay(QObject):
             # v7: axis_discrete wheel steps; newer seats send value120 instead.
             seat = bind("wl_seat", WlSeat, 7)
             globals_["wl_seat"] = seat
-            # The compositor announces capabilities right after the bind, so
-            # record them now; the instance creates its pointer from them.
+            # Capabilities arrive right after the bind.
             seat_capabilities = [0]
 
             def on_capabilities(_seat: Any, capabilities: int) -> None:
@@ -386,8 +356,6 @@ class WaylandLayerOverlay(QObject):
             catch_outside=catch_outside,
         )
 
-    # ------------------------------------------------------------- wayland io
-
     def _flush(self) -> None:
         if self._display is not None:
             self._display.flush()
@@ -396,7 +364,6 @@ class WaylandLayerOverlay(QObject):
         if self._display is None:
             return
         try:
-            # The fd is readable, so this reads without blocking.
             if self._display.dispatch(block=True) < 0:
                 raise OSError("Wayland connection lost")
         except Exception:
@@ -404,14 +371,10 @@ class WaylandLayerOverlay(QObject):
             self._notifier.setEnabled(False)
             self._render_timer.stop()
             return
-        # A mouse can report hundreds of moves per second, while a resize
-        # step (layout + redraw) takes tens of milliseconds. Deliver only the
-        # latest position from each batch so input can never pile up and
-        # keep resizing after the button is released.
+        # Deliver only the latest motion per batch: resizes are far slower than
+        # pointer events, which would otherwise pile up past the release.
         self._flush_motion()
         self._flush()
-
-    # --------------------------------------------------------------- mapping
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if watched is self.widget:
@@ -564,9 +527,8 @@ class WaylandLayerOverlay(QObject):
     def _update_size(self) -> None:
         if self._layer_surface is None:
             return
-        # Growing near a screen edge: slide the overlay back on screen first.
-        # Otherwise the compositor caps the configured size at the edge while
-        # the buffer keeps growing, and the map is squeezed unevenly.
+        # Near a screen edge, slide back first: the compositor caps the size at
+        # the edge while the buffer keeps growing, squeezing the map.
         self._clamp_to_screen()
         self._apply_size()
         self._apply_input_region()
@@ -622,8 +584,6 @@ class WaylandLayerOverlay(QObject):
         self._surface.set_input_region(region)
         region.destroy()
 
-    # ---------------------------------------------------------- click catcher
-
     def _create_catcher(self, output: Any) -> None:
         from core.wayland_protocols.wlr_layer_shell_unstable_v1 import (
             ZwlrLayerShellV1,
@@ -663,7 +623,6 @@ class WaylandLayerOverlay(QObject):
         if catcher["buffer"] is not None:
             catcher["buffer"].destroy()
         if self._viewporter is not None:
-            # One transparent pixel stretched to the monitor.
             buffer = _ShmBuffer(self._shm, 1, 1)
             if catcher["viewport"] is None:
                 catcher["viewport"] = self._viewporter.get_viewport(surface)
@@ -692,8 +651,6 @@ class WaylandLayerOverlay(QObject):
 
     def _is_catcher(self, surface: Any) -> bool:
         return self._catcher is not None and surface == self._catcher["surface"]
-
-    # -------------------------------------------------------------- rendering
 
     def _scale(self) -> int:
         output = self._outputs.get(self._output_name or "")
@@ -773,8 +730,6 @@ class WaylandLayerOverlay(QObject):
         self._surface.commit()
         self._flush()
 
-    # ------------------------------------------------------------------ input
-
     def _seat_capabilities(self, seat: Any, capabilities: int) -> None:
         from pywayland.protocol.wayland import WlSeat
 
@@ -841,7 +796,6 @@ class WaylandLayerOverlay(QObject):
         if self._pressed:
             if self._relative_pointer is not None:
                 return QPointF(self._drag_global)
-            # The surface is frozen during the press (see _update_position).
             return QPointF(self._drag_origin) + local
         return QPointF(self._confirmed_pos) + local
 
@@ -1005,7 +959,6 @@ class WaylandLayerOverlay(QObject):
         self._end_press()
 
     def _end_press(self) -> None:
-        # Apply a move that was held back while the surface was frozen.
         if self._layer_surface is not None and self.widget.pos() != self._confirmed_pos:
             self._update_position()
 
@@ -1047,8 +1000,6 @@ class WaylandLayerOverlay(QObject):
         )
         QApplication.sendEvent(target, event)
         self._schedule_render()
-
-    # --------------------------------------------------------------- teardown
 
     def close(self) -> None:
         display = self._display
