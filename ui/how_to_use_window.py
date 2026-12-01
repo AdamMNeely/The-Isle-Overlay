@@ -69,7 +69,8 @@ class HowToUseDialog(QDialog):
           <li><b>Center Player:</b> jumps back to your latest known position.</li>
           <li><b>Waypoint:</b> right-click the map, or use the Waypoint menu, to place, save, or remove a destination.</li>
           <li><b>Clear Trail:</b> wipes the breadcrumb trail for the current session.</li>
-          <li><b>Find Nearest:</b> sets a waypoint to the closest water, sanctuary, or salt lick.</li>
+          <li><b>Find Nearest:</b> sets a waypoint to the closest water, sanctuary, salt lick, or one of your dinosaur's preferred foods.</li>
+          <li><b>Your dinosaur:</b> click <b>Skin Code</b> on the Tab screen and the companion picks it up from the clipboard. <b>Automatic Tracking &gt; Set up dinosaur detection…</b> can also watch the Preferred Food list to notice when you switch.</li>
           <li><b>Travel heat map:</b> in <b>Layers</b>, shows where you travel most, from yellow (once) to red (often). It is kept between sessions; <b>Clear travel heat map…</b> resets it.</li>
         </ul>
         """

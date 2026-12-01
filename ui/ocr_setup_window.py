@@ -43,6 +43,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.automatic_tracking import parse_coordinates_from_ocr
+from core.species import parse_food_list
 from core.coordinate_parser import CoordinateParseError
 from core.linux_environment import detect as detect_environment
 from core.local_ocr import (
@@ -284,9 +285,14 @@ class OcrSetupDialog(QDialog):
         settings: dict[str, object],
         project_root: Path,
         parent: QWidget | None = None,
+        *,
+        food_list: bool = False,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Automatic Tracking Setup")
+        self.food_list = food_list
+        self.setWindowTitle(
+            "Dinosaur Detection Setup" if food_list else "Automatic Tracking Setup"
+        )
         self.setMinimumSize(720, 590)
         self.capture_service = ScreenCaptureService()
         self.ocr_engine = create_ocr_engine(project_root)
@@ -297,7 +303,7 @@ class OcrSetupDialog(QDialog):
         self._preview_busy = False
         self._saved_window_opacity = 1.0
         self._region = CaptureRegion.from_mapping(
-            settings.get("automatic_tracking_region")
+            settings.get(self.settings_key)
         )
 
         layout = QVBoxLayout(self)
@@ -305,7 +311,13 @@ class OcrSetupDialog(QDialog):
         layout.setSpacing(12)
 
         explanation = QLabel(
-            "Open The Isle's Tab menu, then select only the visible coordinate line. "
+            "Open The Isle's Tab menu, then select the Preferred Food list, from the "
+            "\"Preferred Food:\" heading down to the last food shown. While Automatic "
+            "Tracking runs, the companion reads it about every 30 seconds to notice "
+            "when you play a different dinosaur and to learn its foods. It captures "
+            "these screen pixels normally and never accesses the game."
+            if food_list
+            else "Open The Isle's Tab menu, then select only the visible coordinate line. "
             "The companion captures these screen pixels normally and processes them "
             "locally; it never accesses or sends input to the game. The default Mini Map "
             "editing toggle is M4 (mouse button 4); use it to zoom, pan, and toggle "
@@ -643,6 +655,15 @@ class OcrSetupDialog(QDialog):
             return
         value = str(text or "").strip()
         self.ocr_text.setText(f"OCR text: {value or '—'}")
+        if self.food_list:
+            foods = parse_food_list(value)
+            self.validation_status.setText(
+                f"Read {len(foods)} foods: {', '.join(foods)}"
+                if len(foods) >= 3
+                else "No food list detected. Include the whole list, from the "
+                "\"Preferred Food:\" heading to the last food, and try again."
+            )
+            return
         try:
             parsed = parse_coordinates_from_ocr(value)
         except CoordinateParseError:
@@ -675,6 +696,10 @@ class OcrSetupDialog(QDialog):
             return
         self._region = region
         self.accept()
+
+    @property
+    def settings_key(self) -> str:
+        return "species_food_region" if self.food_list else "automatic_tracking_region"
 
     @property
     def region(self) -> CaptureRegion:

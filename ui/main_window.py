@@ -39,6 +39,7 @@ from core.navigation import (
     planar_distance,
 )
 from core.settings import SettingsStore
+from core.species import SpeciesBook, food_locations, parse_food_list
 from core.screen_capture import CaptureRegion
 from core.water_map import WaterMap
 from ui.layer_panel import LayerPanel
@@ -53,6 +54,7 @@ from ui.settings_window import SettingsWindow
 class MainWindow(QMainWindow):
     hotkeys_changed = Signal()
     automatic_tracking_changed = Signal(bool)
+    food_region_changed = Signal()
     exit_requested = Signal()
 
     def __init__(
@@ -82,6 +84,11 @@ class MainWindow(QMainWindow):
         self._ocr_setup_dialog: OcrSetupDialog | None = None
         self._enable_automatic_after_setup = False
         self._water_map: WaterMap | None = None
+        self._food_setup_dialog: OcrSetupDialog | None = None
+        self.species_book = SpeciesBook.load(
+            self.repository.data_folder / "species.json",
+            project_root / "config" / "species.json",
+        )
 
         self.setWindowTitle("The Isle Companion — Full Map")
         self.resize(1280, 820)
@@ -96,6 +103,8 @@ class MainWindow(QMainWindow):
         state.layers_changed.connect(self._update_nearest_poi)
         state.settings_changed.connect(self._on_settings_changed)
         state.position_confirmed.connect(self._refresh_fix_age)
+        state.species_changed.connect(self._on_species_changed)
+        self._on_species_changed()
         self._fix_age_timer = QTimer(self)
         self._fix_age_timer.setInterval(1000)
         self._fix_age_timer.timeout.connect(self._refresh_fix_age)
@@ -152,6 +161,8 @@ class MainWindow(QMainWindow):
         self.automatic_tracking_setup_action.triggered.connect(
             self.open_automatic_tracking_setup
         )
+        self.food_setup_action = automatic_menu.addAction("Set up dinosaur detection…")
+        self.food_setup_action.triggered.connect(self.open_food_list_setup)
         self.automatic_tracking_action.setMenu(automatic_menu)
         if self.automatic_tracking_features:
             toolbar.addAction(self.automatic_tracking_action)
@@ -185,6 +196,7 @@ class MainWindow(QMainWindow):
         nearest_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         nearest_button.setToolTip("Set a waypoint to the closest water, sanctuary or salt lick")
         nearest_menu = QMenu(nearest_button)
+        self.nearest_menu = nearest_menu
         for label, kind in (
             ("Water", "water"),
             ("Sanctuary", "sanctuaries"),
@@ -194,6 +206,8 @@ class MainWindow(QMainWindow):
             action.triggered.connect(
                 lambda _checked=False, target=kind: self.waypoint_to_nearest(target)
             )
+        nearest_menu.addSeparator()
+        self._food_actions: list[QAction] = []
         nearest_button.setMenu(nearest_menu)
         toolbar.addWidget(nearest_button)
 
@@ -271,6 +285,12 @@ class MainWindow(QMainWindow):
         self.clipboard_status = QLabel("Waiting for copied coordinates")
         self.update_time = QLabel("Last update: —")
         self.statusBar().addWidget(self.clipboard_status, 1)
+        self.species_label = QLabel("Dinosaur: —")
+        self.species_label.setToolTip(
+            "Click Skin Code on The Isle's Tab screen to set it, "
+            "or set up dinosaur detection under Automatic Tracking"
+        )
+        self.statusBar().addPermanentWidget(self.species_label)
         self.statusBar().addPermanentWidget(self.update_time)
 
     @Slot(object, object)
@@ -369,6 +389,12 @@ class MainWindow(QMainWindow):
 
     def _nearest_target(self, kind: str, player: Position) -> NearestTarget | None:
         layers = self.repository.layers
+        if kind.startswith("food:"):
+            title = kind[5:].title()
+            food = nearest_point_target(player, food_locations(kind[5:], layers), title)
+            if food is None:
+                return None
+            return NearestTarget(f"Food: {title}", food.x, food.y, food.distance)
         if kind == "sanctuaries":
             zone = nearest_zone_target(
                 player,
@@ -411,7 +437,9 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("Copy your coordinates first", 3000)
             return
         target = self._nearest_target(kind, player)
-        noun = {"water": "water", "sanctuaries": "sanctuary", "salt_licks": "salt lick"}[kind]
+        noun = {"water": "water", "sanctuaries": "sanctuary", "salt_licks": "salt lick"}.get(
+            kind, kind[5:]
+        )
         if target is None:
             self.statusBar().showMessage(f"No {noun} found in the map data", 3000)
             return
@@ -423,6 +451,95 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(
             f"Waypoint set: {target.name}, {format_distance(target.distance)}", 4000
         )
+
+    @Slot()
+    def _on_species_changed(self) -> None:
+        species = self.state.current_species
+        self.species_label.setText(f"Dinosaur: {species or '—'}")
+        for action in self._food_actions:
+            self.nearest_menu.removeAction(action)
+        self._food_actions = []
+        foods = self.species_book.species.get(species or "", [])
+        mapped = [food for food in foods if food_locations(food, self.repository.layers)]
+        if not species:
+            header = "Preferred food: click Skin Code on the Tab screen"
+        elif not mapped:
+            header = f"Preferred food: {species}'s foods not known yet"
+        else:
+            header = f"Preferred food ({species}, best first)"
+        heading = self.nearest_menu.addAction(header)
+        heading.setEnabled(False)
+        self._food_actions.append(heading)
+        for food in mapped:
+            action = self.nearest_menu.addAction(food.title())
+            action.triggered.connect(
+                lambda _checked=False, name=food: self.waypoint_to_nearest(f"food:{name}")
+            )
+            self._food_actions.append(action)
+
+    def handle_species_copied(self, species: str) -> None:
+        self.state.set_species(species)
+        self.settings_store.save()
+        self.statusBar().showMessage(f"Dinosaur set to {species} from its skin code", 4000)
+
+    def handle_food_list(self, text: str) -> None:
+        """Use a Preferred Food read to notice a new dinosaur and learn its foods."""
+
+        foods = parse_food_list(text)
+        if len(foods) < 3:
+            return
+        current = self.state.current_species
+        identified = self.species_book.identify(foods)
+        if identified is not None and identified != current:
+            self.state.set_species(identified)
+            self.settings_store.save()
+            self.statusBar().showMessage(f"Dinosaur detected: {identified}", 4000)
+            return
+        if identified is None and current is not None:
+            known = set(self.species_book.species.get(current, []))
+            # Learn only foods that plausibly belong to the current dinosaur;
+            # a list unlike it means the player switched without saying so.
+            if not known or len(known & set(foods)) / len(set(foods)) >= 0.5:
+                self.species_book.learn(current, foods)
+                self._on_species_changed()
+                return
+            self.state.set_species(None)
+            self.settings_store.save()
+        if self.state.current_species is None:
+            self.statusBar().showMessage(
+                "New dinosaur? Click Skin Code on the Tab screen to name it", 6000
+            )
+        elif identified == current:
+            self.species_book.learn(current, foods)
+            self._on_species_changed()
+
+    @Slot()
+    def open_food_list_setup(self) -> None:
+        if self._food_setup_dialog is not None:
+            self._food_setup_dialog.raise_()
+            self._food_setup_dialog.activateWindow()
+            return
+        dialog = OcrSetupDialog(self.state.settings, self.project_root, food_list=True)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        dialog.setWindowModality(Qt.WindowModality.NonModal)
+        dialog.finished.connect(
+            lambda result, current=dialog: self._food_list_setup_finished(current, result)
+        )
+        self._food_setup_dialog = dialog
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+
+    def _food_list_setup_finished(self, dialog: OcrSetupDialog, result: int) -> None:
+        if dialog is not self._food_setup_dialog:
+            return
+        self._food_setup_dialog = None
+        if result != int(QDialog.DialogCode.Accepted):
+            return
+        self.state.settings["species_food_region"] = dialog.region.to_dict()
+        self.settings_store.save()
+        self.food_region_changed.emit()
+        self.statusBar().showMessage("Dinosaur detection area saved", 3000)
 
     @Slot(float, float)
     def _place_waypoint(self, x: float, y: float) -> None:

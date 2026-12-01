@@ -35,3 +35,15 @@ def test_clipboard_monitor_emits_only_valid_new_coordinates():
     app.processEvents()
     assert len(received) == 2
 
+
+
+def test_copied_skin_code_names_the_species_without_moving_the_player():
+    app = QApplication.instance() or QApplication([])
+    clipboard = app.clipboard()
+    monitor = ClipboardCoordinateMonitor(clipboard)
+    species, positions = [], []
+    monitor.species_copied.connect(species.append)
+    monitor.position_copied.connect(positions.append)
+    clipboard.setText("Beipiaosaurus010363636FF352A2AFFA7A697FF51515AFF70707EFFF2BE55FF")
+    app.processEvents()
+    assert species == ["Beipiaosaurus"] and positions == []

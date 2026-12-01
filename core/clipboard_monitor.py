@@ -9,6 +9,7 @@ from PySide6.QtGui import QClipboard
 
 from core.coordinate_parser import CoordinateParseError, parse_coordinates
 from core.models import Position
+from core.species import parse_skin_code
 
 LOGGER = logging.getLogger(__name__)
 
@@ -22,6 +23,7 @@ class ClipboardCoordinateMonitor(QObject):
 
     position_copied = Signal(object)
     position_unchanged = Signal()
+    species_copied = Signal(str)
 
     def __init__(self, clipboard: QClipboard) -> None:
         super().__init__()
@@ -37,6 +39,11 @@ class ClipboardCoordinateMonitor(QObject):
         text = mime_data.text()
         if text == self._last_valid_text:
             self.position_unchanged.emit()
+            return
+        species = parse_skin_code(text)
+        if species is not None:
+            LOGGER.info("Skin code copied for %s", species)
+            self.species_copied.emit(species)
             return
         try:
             parsed = parse_coordinates(text)

@@ -20,6 +20,7 @@ class AppState(QObject):
     position_changed = Signal(object, object)
     position_confirmed = Signal()
     heatmap_changed = Signal()
+    species_changed = Signal()
     breadcrumbs_changed = Signal()
     waypoint_changed = Signal(object)
     layers_changed = Signal()
@@ -38,6 +39,7 @@ class AppState(QObject):
         self.last_movement_distance: float = 0.0
         self.last_fix_at: float | None = None
         self.heatmap = TravelHeatmap()
+        self.current_species: str | None = settings.get("current_species") or None
 
     def update_position(self, position: Position) -> None:
         if self.current_position is not None:
@@ -76,6 +78,14 @@ class AppState(QObject):
         if self.last_fix_at is None:
             return None
         return max(0.0, (time.monotonic() if now is None else now) - self.last_fix_at)
+
+    def set_species(self, name: str | None) -> None:
+        name = name or None
+        if name == self.current_species:
+            return
+        self.current_species = name
+        self.settings["current_species"] = name or ""
+        self.species_changed.emit()
 
     def clear_heatmap(self) -> None:
         self.heatmap.clear()

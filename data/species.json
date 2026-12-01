@@ -1,0 +1,18 @@
+{
+  "format_version": 1,
+  "note": "Preferred Food lists from the Tab screen, used to recognise the player's dinosaur. Lists longer than the visible rows scroll, so an entry may be incomplete; the app adds foods it sees. Species taught in the app are saved to config/species.json.",
+  "species": {
+    "Austroraptor": [
+      "crab", "schooling fish", "clam", "bullfrog", "chicken", "rabbit",
+      "deinosuchus", "hypsilophodon", "beipiaosaurus", "elite fish", "psittacosaurus"
+    ],
+    "Beipiaosaurus": [
+      "sanctuary mushroom", "crab", "schooling fish", "horned melon", "variegated orange",
+      "marigold", "banana", "jackfruit", "azure apollan k-trifolium", "mango", "radish flower"
+    ],
+    "Tenontosaurus": [
+      "sanctuary mushroom", "mountain ash", "wild potato root", "radish flower",
+      "fireweed", "radish root", "violet apollan k-trifolium"
+    ]
+  }
+}

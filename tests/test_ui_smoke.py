@@ -526,3 +526,53 @@ def test_travel_heat_map_draws_on_both_maps_and_follows_its_layer_toggle(tmp_pat
     window.deleteLater()
     mini_map.deleteLater()
     app.processEvents()
+
+
+def test_skin_code_and_food_list_set_the_dinosaur_and_its_preferred_foods(tmp_path):
+    app = QApplication.instance() or QApplication([])
+    root = Path(__file__).resolve().parents[1]
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    settings = copy.deepcopy(DEFAULT_SETTINGS)
+    store = SettingsStore(tmp_path / "settings.json")
+    store.values = settings
+    calibration = load_calibration(root / "assets" / "map" / "calibration.json")
+    repository = LayerRepository(root / "data")
+    state = AppState(settings)
+    window = MainWindow(tmp_path, store, calibration, repository, state)
+
+    def food_entries():
+        return [a.text() for a in window._food_actions if a.isEnabled()]
+
+    assert window.species_label.text() == "Dinosaur: —" and food_entries() == []
+
+    window.handle_species_copied("Austroraptor")
+    assert window.species_label.text() == "Dinosaur: Austroraptor"
+    assert food_entries()[:3] == ["Crab", "Schooling Fish", "Clam"]
+    assert "Hypsilophodon" not in food_entries()  # other players are not on the map
+    assert store.values["current_species"] == "Austroraptor"
+
+    state.update_position(Position(0, 0, 0, datetime.now(timezone.utc)))
+    window.waypoint_to_nearest("food:crab")
+    assert state.active_waypoint.name == "Food: Crab"
+
+    # The food list shows another known dinosaur: switch without asking.
+    window.handle_food_list((fixtures / "food_list_teno.txt").read_text(encoding="utf-8"))
+    assert state.current_species == "Tenontosaurus"
+
+    # A new dinosaur named by its skin code learns its foods from the list.
+    window.handle_species_copied("Stegosaurus")
+    window.handle_food_list(
+        "QL Fiddlehead, Located: Jungles\nB Sumac, Located: Highlands\n"
+        "7 Trillium, Located: Jungles"
+    )
+    assert food_entries() == ["Fiddlehead", "Sumac", "Trillium"]
+    assert (tmp_path / "config" / "species.json").is_file()
+
+    # An unknown list unlike the current dinosaur clears it rather than learning.
+    window.handle_food_list("QL Boar, Located: Plains\nB Deer, Located: Plains\n7 Goat, Located: Highlands")
+    assert state.current_species is None
+    assert "Skin Code" in window.statusBar().currentMessage()
+
+    window.close()
+    window.deleteLater()
+    app.processEvents()

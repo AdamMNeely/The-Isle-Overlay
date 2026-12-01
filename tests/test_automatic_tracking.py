@@ -396,3 +396,34 @@ def test_layout_reading_accepts_values_with_trailing_zeros_dropped(text):
     parsed = parse_coordinates_from_ocr(text)
     assert parsed.x == pytest.approx(-241_279.788, abs=0.01)
     assert parsed.y == pytest.approx(265_140.407, abs=0.01)
+
+
+def test_food_list_is_read_while_tab_is_open_at_most_every_interval(monkeypatch):
+    QApplication.instance() or QApplication([])
+
+    class FoodEngine(FakeOcrEngine):
+        def recognize_png(self, png_bytes):
+            return "QL Crab, Located: Coastal"
+
+    tracker = AutomaticCoordinateTracker(FoodEngine(), _WhiteCapture())  # type: ignore[arg-type]
+    pool = _NeverRunningPool()
+    tracker._thread_pool = pool
+    tracker.process_ocr_text("10, 20, 30")
+    assert pool.started == []  # no food area configured
+
+    tracker.set_food_region(CaptureRegion(0, 0, 300, 200))
+    tracker.process_ocr_text("Not the Tab screen")
+    assert pool.started == []  # only after a coordinate read proves Tab is open
+    tracker.process_ocr_text("10, 20, 30")
+    assert len(pool.started) == 1
+    received = []
+    tracker.food_list_read.connect(received.append)
+    pool.started[0].run()
+    QApplication.processEvents()
+    assert received == ["QL Crab, Located: Coastal"]
+
+    tracker.process_ocr_text("10, 20, 30")
+    assert len(pool.started) == 1  # within FOOD_READ_INTERVAL_S
+    monkeypatch.setattr(AutomaticCoordinateTracker, "FOOD_READ_INTERVAL_S", 0.0)
+    tracker.process_ocr_text("10, 20, 30")
+    assert len(pool.started) == 2
