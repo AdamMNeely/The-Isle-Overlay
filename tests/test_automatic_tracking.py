@@ -315,9 +315,6 @@ def test_labels_clipped_past_the_colon_are_read_by_panel_layout():
         # Real OCR output from a padded box: grouping or decimal point lost.
         "KM/h  Lat: -208,961288  Alt: 31943.436 Offici:\n6 Long: 256,940.141 # Play",
         ") KM/h  Lat: -208,961.288  Alt: 31943436 Offici\n51 Long: 256,940.141 # Play",
-        # Clipped on the right: an incomplete number is never accepted.
-        "at: -241,279.78 Alt: 51,778.704\nong: 265,140.407",
-        "at: -241,279.788 Alt: 51,778.704\nong: 265,140.4",
         # Real respawn-screen reads with a damaged altitude.
         "it -22,654.625 Alt: 39951.011 C\nng: -203,162.625 i",
         "Lat: -22,654.625 Alt: 39,951.0T11\nLong: -203,162.625",
@@ -351,19 +348,21 @@ def test_a_failure_streak_keeps_logging_what_ocr_sees(monkeypatch, caplog):
         "Lat: 3,961.751 Alt: 41 864.8:\nLong: -178,653.357",
         "Lat: 3,961.751 Alt: 41,864.¢\nLong: -178,653.357",
         "Lat: 3,961.751\nLong: -178,653.357",
+        "Lat: 3,961.75\nLong: -178,653.357",  # the game drops trailing zeros
     ],
 )
 def test_unreadable_altitude_uses_the_fallback_when_lat_and_long_are_clean(text):
     with pytest.raises(CoordinateParseError):
         parse_coordinates_from_ocr(text)
     parsed = parse_coordinates_from_ocr(text, 41_864.8)
-    assert (parsed.x, parsed.y, parsed.z) == (3961.751, -178653.357, 41_864.8)
+    assert (round(parsed.x, 2), parsed.y, parsed.z) == (3961.75, -178653.357, 41_864.8)
 
 
 @pytest.mark.parametrize(
     "text",
     [
-        "Lat: 3,961.75] Alt: 41,864.\nLong: -178,653.357",  # last Lat digit misread
+        "Lat: -208,96\nLong: -178,653.357",  # clipped inside the thousands group
+        "Lat: -20\nLong: -178,653.357",  # clipped before the decimals
         "Lat: -51,082947 Alt: 20,723.852\nLong: 467,527.371",  # dropped decimal point
         "Lat: 3961.751\nLong: -178653.357",  # not the game's grouped format
     ],
@@ -382,3 +381,18 @@ def test_tracker_keeps_tracking_with_a_clipped_altitude_and_reuses_the_last_one(
     tracker.process_ocr_text("Lat: 1,500.000 Alt: 2,5\nLong: 2,000.000")
     tracker.process_ocr_text("Lat: 1,500.000 Alt: 2,5\nLong: 2,000.000")
     assert [(p.x, p.z) for p in received] == [(1000.0, 2500.0), (1500.0, 2500.0)]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # The game drops trailing zeros (-70,823.04), so fewer decimals are
+        # real values; a read cut inside the decimals is off by under 1 cm.
+        "at: -241,279.78 Alt: 51,778.704\nong: 265,140.407",
+        "at: -241,279.788 Alt: 51,778.704\nong: 265,140.4",
+    ],
+)
+def test_layout_reading_accepts_values_with_trailing_zeros_dropped(text):
+    parsed = parse_coordinates_from_ocr(text)
+    assert parsed.x == pytest.approx(-241_279.788, abs=0.01)
+    assert parsed.y == pytest.approx(265_140.407, abs=0.01)

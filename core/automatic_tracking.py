@@ -41,8 +41,9 @@ def _single_labeled_ocr_value(text: str, labels: str) -> str | None:
     return values[0] if len(values) == 1 else None
 
 
-# The game's coordinate format, e.g. -208,961.288.
-_GAME_NUMBER = r"-?\d{1,3}(?:,\d{3})*\.\d{3}"
+# The game's coordinate format, e.g. -208,961.288; trailing zeros are dropped
+# (-70,823.04), but a decimal part is required so a clipped "-20" never passes.
+_GAME_NUMBER = r"-?\d{1,3}(?:,\d{3})*\.\d{1,3}"
 _ALT_LABEL = r"Alt(?:itude)?|Ait"
 
 
