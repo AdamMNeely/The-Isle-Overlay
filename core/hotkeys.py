@@ -6,7 +6,6 @@ import ctypes
 import logging
 import os
 from ctypes import wintypes
-from typing import Any
 
 from PySide6.QtCore import QThread, Signal
 
