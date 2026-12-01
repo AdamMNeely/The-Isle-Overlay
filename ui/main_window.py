@@ -39,7 +39,7 @@ from core.navigation import (
     planar_distance,
 )
 from core.settings import SettingsStore
-from core.species import SpeciesBook, food_locations, parse_food_list
+from core.species import FOOD_SOURCES, SpeciesBook, food_locations, parse_food_list
 from core.screen_capture import CaptureRegion
 from core.water_map import WaterMap
 from ui.layer_panel import LayerPanel
@@ -460,7 +460,16 @@ class MainWindow(QMainWindow):
             self.nearest_menu.removeAction(action)
         self._food_actions = []
         foods = self.species_book.species.get(species or "", [])
-        mapped = [food for food in foods if food_locations(food, self.repository.layers)]
+        # The map data does not tell e.g. schooling from elite fish apart;
+        # list each set of map points once, under the best-ranked name.
+        mapped: list[str] = []
+        sources: set[tuple[str, str]] = set()
+        for food in foods:
+            source = FOOD_SOURCES.get(food)
+            if source in sources or not food_locations(food, self.repository.layers):
+                continue
+            sources.add(source)
+            mapped.append(food)
         if not species:
             header = "Preferred food: click Skin Code on the Tab screen"
         elif not mapped:

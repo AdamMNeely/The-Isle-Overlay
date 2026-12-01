@@ -549,6 +549,7 @@ def test_skin_code_and_food_list_set_the_dinosaur_and_its_preferred_foods(tmp_pa
     assert window.species_label.text() == "Dinosaur: Austroraptor"
     assert food_entries()[:3] == ["Crab", "Schooling Fish", "Clam"]
     assert "Hypsilophodon" not in food_entries()  # other players are not on the map
+    assert "Elite Fish" not in food_entries()  # same map points as Schooling Fish
     assert store.values["current_species"] == "Austroraptor"
 
     state.update_position(Position(0, 0, 0, datetime.now(timezone.utc)))
