@@ -40,6 +40,7 @@ New on both platforms: **Find Nearest** water, sanctuary or salt lick, a marker 
 - **Self-recovering:** a watchdog abandons any OCR read that has not returned after 15 s. Before, one lost result stalled tracking until a restart.
 - **Capture failures are temporary:** tracking keeps polling and re-detects capture methods instead of switching itself off. A method that has worked once is never dropped.
 - **Clipped labels:** if a tight capture box cuts off "Lat"/"Long", values are still read from the panel layout. Only complete game-format numbers (grouped, three decimals) are accepted.
+- **Clipped altitude:** if the capture box cuts off the altitude, the position is still read from Lat and Long, which must then be complete game-format numbers. The last clean altitude is reused; altitude does not affect the map. Replaying real play logs, this recovered 94 of 155 rejected reads.
 - **Misread rejection:**
   - values split by a dropped decimal point (e.g. `924 486`) are rejected;
   - a jump further than the player could have travelled needs four consistent reads instead of two. Respawns are still accepted after a few seconds.

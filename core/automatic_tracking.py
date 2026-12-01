@@ -74,11 +74,15 @@ def _status_report_by_layout(text: str) -> tuple[str, str, str] | None:
     return latitude, long_lines[0], altitude
 
 
-def parse_coordinates_from_ocr(text: str) -> ParsedCoordinates:
+def parse_coordinates_from_ocr(
+    text: str, altitude_fallback: float | None = None
+) -> ParsedCoordinates:
     """Validate OCR lines with the existing strict coordinate parser.
 
     Only harmless Unicode punctuation normalization is performed. Ambiguous
     output containing more than one distinct valid coordinate is rejected.
+    ``altitude_fallback`` stands in for an unreadable Alt when Lat and Long
+    are valid; altitude does not affect the map position.
     """
 
     if not isinstance(text, str):
@@ -124,6 +128,15 @@ def parse_coordinates_from_ocr(text: str) -> ParsedCoordinates:
         by_layout = _status_report_by_layout(normalized)
         if by_layout is not None:
             latitude, longitude, altitude = by_layout
+    if (
+        altitude is None
+        and altitude_fallback is not None
+        and latitude is not None
+        and longitude is not None
+        and re.fullmatch(_GAME_NUMBER, latitude)
+        and re.fullmatch(_GAME_NUMBER, longitude)
+    ):
+        altitude = f"{altitude_fallback:.3f}"
     if latitude is not None and longitude is not None and altitude is not None:
         try:
             parsed = parse_coordinates(
@@ -286,6 +299,7 @@ class AutomaticCoordinateTracker(QObject):
         self._workers: dict[int, _OcrWorker] = {}
         self._region: CaptureRegion | None = None
         self._confirmation = CoordinateConfirmation()
+        self._last_altitude = 0.0
         self._busy = False
         self._busy_since = 0.0
         self._sequence = 0
@@ -408,7 +422,12 @@ class AutomaticCoordinateTracker(QObject):
         """Process one OCR result; public for deterministic unit testing."""
 
         try:
-            parsed = parse_coordinates_from_ocr(text)
+            try:
+                parsed = parse_coordinates_from_ocr(text)
+                self._last_altitude = parsed.z
+            except CoordinateParseError:
+                # A box that clips the altitude still tracks the position.
+                parsed = parse_coordinates_from_ocr(text, self._last_altitude)
         except CoordinateParseError as exc:
             self._confirmation.note_unreadable()
             status = "Automatic tracking: waiting for visible coordinates"

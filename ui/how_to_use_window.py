@@ -100,7 +100,7 @@ class HowToUseDialog(QDialog):
           <li><b>Automatic Tracking:</b> local OCR can read the coordinate text already visible on screen. Windows uses its built-in OCR; Linux and macOS use Tesseract; on Linux, <b>run.sh</b> installs it for you.</li>
           <li>Open The Isle's <b>Tab</b> menu so your coordinates are visible.</li>
           <li>Choose <b>Automatic Tracking &gt; Set up capture area…</b>.</li>
-          <li>Box in just the coordinates and keep other text out. If the box clips the start of a label, the numbers are still read.</li>
+          <li>Box in just the coordinates and keep other text out. If the box clips the start of a label, or cuts off the altitude, your position is still read.</li>
           <li>Use <b>Capture and preview</b> before saving, especially after changing resolution or UI scale.</li>
           <li>Save the capture area, then turn <b>Automatic Tracking</b> on.</li>
           <li>On Wayland, selecting an area shows a frozen snapshot of your screen to drag on. Screen capture uses <b>grim</b> if installed, otherwise your desktop's screenshot portal.</li>

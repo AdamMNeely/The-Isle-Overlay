@@ -343,3 +343,42 @@ def test_a_failure_streak_keeps_logging_what_ocr_sees(monkeypatch, caplog):
     reads = [r for r in caplog.records if r.getMessage().startswith("OCR read")]
     # First failure plus one every 15 s over ~35 s of failures.
     assert len(reads) == 3
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Lat: 3,961.751 Alt: 41 864.8:\nLong: -178,653.357",
+        "Lat: 3,961.751 Alt: 41,864.¢\nLong: -178,653.357",
+        "Lat: 3,961.751\nLong: -178,653.357",
+    ],
+)
+def test_unreadable_altitude_uses_the_fallback_when_lat_and_long_are_clean(text):
+    with pytest.raises(CoordinateParseError):
+        parse_coordinates_from_ocr(text)
+    parsed = parse_coordinates_from_ocr(text, 41_864.8)
+    assert (parsed.x, parsed.y, parsed.z) == (3961.751, -178653.357, 41_864.8)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Lat: 3,961.75] Alt: 41,864.\nLong: -178,653.357",  # last Lat digit misread
+        "Lat: -51,082947 Alt: 20,723.852\nLong: 467,527.371",  # dropped decimal point
+        "Lat: 3961.751\nLong: -178653.357",  # not the game's grouped format
+    ],
+)
+def test_altitude_fallback_never_accepts_a_damaged_lat_or_long(text):
+    with pytest.raises(CoordinateParseError):
+        parse_coordinates_from_ocr(text, 0.0)
+
+
+def test_tracker_keeps_tracking_with_a_clipped_altitude_and_reuses_the_last_one():
+    tracker = AutomaticCoordinateTracker(FakeOcrEngine())  # type: ignore[arg-type]
+    received = []
+    tracker.position_detected.connect(received.append)
+    tracker.process_ocr_text("Lat: 1,000.000 Alt: 2,500.000\nLong: 2,000.000")
+    tracker.process_ocr_text("Lat: 1,000.000 Alt: 2,500.000\nLong: 2,000.000")
+    tracker.process_ocr_text("Lat: 1,500.000 Alt: 2,5\nLong: 2,000.000")
+    tracker.process_ocr_text("Lat: 1,500.000 Alt: 2,5\nLong: 2,000.000")
+    assert [(p.x, p.z) for p in received] == [(1000.0, 2500.0), (1500.0, 2500.0)]

@@ -646,9 +646,18 @@ class OcrSetupDialog(QDialog):
         try:
             parsed = parse_coordinates_from_ocr(value)
         except CoordinateParseError:
+            try:
+                parsed = parse_coordinates_from_ocr(value, 0.0)
+            except CoordinateParseError:
+                self.validation_status.setText(
+                    "No valid coordinate line detected. Adjust the area tightly around the "
+                    "coordinates and try again."
+                )
+                return
             self.validation_status.setText(
-                "No valid coordinate line detected. Adjust the area tightly around the "
-                "coordinates and try again."
+                f"Valid position detected: {parsed.x:,.3f}, {parsed.y:,.3f}. Altitude "
+                "could not be read; tracking works without it, but widening the area "
+                "to include all of it is more reliable."
             )
             return
         self.validation_status.setText(
