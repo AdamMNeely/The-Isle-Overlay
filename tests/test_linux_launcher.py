@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from core.launcher import APP_ID, ICON_SIZES, desktop_entry, ensure_launcher
+from core.linux_launcher import APP_ID, ICON_SIZES, desktop_entry, ensure_launcher
 
 pytestmark = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux launcher")
 

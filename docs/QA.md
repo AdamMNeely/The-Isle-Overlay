@@ -16,8 +16,10 @@ Automated tests use offscreen Qt. Before a release, run these checks on real Win
 - Edit the Mini Map from the toolbar, then press the configured shortcut: the next press should return it to click-through mode.
 - Check square/circle layouts, resizing, opacity, player follow, and click-through over a borderless game window.
 - Check tray actions and shutdown with and without an available system tray.
-- On Windows, configure OCR, cancel setup, change capture area, enable/disable tracking, and verify source/status text and clipboard fallback.
-- On Linux, verify the edit shortcut on X11/XWayland and the toolbar fallback on native Wayland.
+- Configure OCR, cancel setup, change capture area, enable/disable tracking, and verify source/status text and clipboard fallback. On Linux, check Tesseract with each capture method: Qt grab (X11), `grim` (wlroots) and the desktop portal (GNOME, KDE).
+- On Linux, verify the edit shortcut on X11/XWayland (including in-game under Proton) and the toolbar fallback on native Wayland.
+- On a layer-shell desktop (KDE Plasma or a wlroots compositor) and on GNOME Wayland, check the Mini Map stays above a fullscreen game on every workspace, stays click-through, and that edit mode, dragging and leaving edit mode by clicking outside all work.
+- On Linux, run `sh run.sh` on a fresh clone: setup installs what is missing once, later starts skip it, and the app launcher entry appears.
 - Move windows between monitors with different scaling; disconnect the secondary monitor and check recovery.
 
 ## Local files

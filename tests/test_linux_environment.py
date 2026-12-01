@@ -1,9 +1,16 @@
 import os
+from types import SimpleNamespace
 
 import pytest
 
-from core import environment
-from core.environment import detect, distro_family, install_command
+from core import linux_environment
+from core.linux_environment import (
+    detect,
+    distro_family,
+    install_command,
+    install_system_packages,
+    system_install_plan,
+)
 
 UBUNTU = {"ID": "ubuntu", "ID_LIKE": "debian", "PRETTY_NAME": "Ubuntu 24.04 LTS"}
 FEDORA = {"ID": "fedora", "PRETTY_NAME": "Fedora Linux 43"}
@@ -84,22 +91,17 @@ def test_install_commands_per_family_and_unknown_distro():
 
 def test_wants_pywayland_cli_matches_desktop(monkeypatch):
     monkeypatch.setattr(
-        environment,
+        linux_environment,
         "detect",
         lambda: _detect({"XDG_SESSION_TYPE": "wayland", "XDG_CURRENT_DESKTOP": "sway"}, CACHY),
     )
-    assert environment.main(["x", "wants-pywayland"]) == 0
+    assert linux_environment.main(["x", "wants-pywayland"]) == 0
     monkeypatch.setattr(
-        environment,
+        linux_environment,
         "detect",
         lambda: _detect({"XDG_SESSION_TYPE": "wayland", "XDG_CURRENT_DESKTOP": "GNOME"}, UBUNTU),
     )
-    assert environment.main(["x", "wants-pywayland"]) == 1
-
-
-from types import SimpleNamespace
-
-from core.environment import install_system_packages, system_install_plan
+    assert linux_environment.main(["x", "wants-pywayland"]) == 1
 
 
 def _wl(desktop):

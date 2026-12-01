@@ -23,7 +23,7 @@ from core.automatic_tracking import AutomaticCoordinateTracker
 from core.clipboard_monitor import ClipboardCoordinateMonitor
 from core.coordinate_transform import load_calibration
 from core.data_loader import LayerRepository
-from core.environment import detect as detect_environment
+from core.linux_environment import detect as detect_environment
 from core.hotkeys import GlobalHotkeyManager
 from core.linux_overlay_interaction import LinuxToggleInputMonitor
 from core.local_ocr import OcrUnavailableError, create_ocr_engine

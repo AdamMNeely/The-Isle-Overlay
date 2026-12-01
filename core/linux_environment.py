@@ -2,9 +2,9 @@
 
 Used at startup (logging and in-app hints) and by ``run.sh`` during setup:
 
-* ``python -m core.environment wants-pywayland`` decides whether to install
+* ``python -m core.linux_environment wants-pywayland`` decides whether to install
   the optional Mini Map overlay support for this desktop;
-* ``python -m core.environment install-system`` installs missing system
+* ``python -m core.linux_environment install-system`` installs missing system
   packages (Tesseract, grim) with the distribution's package manager, asking
   for the password through sudo or pkexec. Image-based systems and unknown
   distributions are never modified; the app shows what to install instead.
@@ -125,7 +125,7 @@ class Environment:
         return ", ".join(parts)
 
 
-def _os_release(path: Path = Path("/etc/os-release")) -> dict[str, str]:
+def read_os_release(path: Path = Path("/etc/os-release")) -> dict[str, str]:
     values: dict[str, str] = {}
     try:
         for line in path.read_text(encoding="utf-8").splitlines():
@@ -284,7 +284,7 @@ def detect(
     environ = dict(os.environ if environ is None else environ)
     if os.name == "nt" or sys.platform == "darwin":
         return Environment(platform="windows" if os.name == "nt" else "macos")
-    release = _os_release() if os_release is None else os_release
+    release = read_os_release() if os_release is None else os_release
     family = distro_family(release)
     env = Environment(
         platform="linux",

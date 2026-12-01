@@ -44,7 +44,7 @@ from PySide6.QtWidgets import (
 
 from core.automatic_tracking import parse_coordinates_from_ocr
 from core.coordinate_parser import CoordinateParseError
-from core.environment import detect as detect_environment
+from core.linux_environment import detect as detect_environment
 from core.local_ocr import (
     OcrEngine,
     OcrRecognitionError,

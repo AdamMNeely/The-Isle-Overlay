@@ -1,6 +1,6 @@
 """Add The Isle Companion to the Linux app launcher (search bar / app menu).
 
-``run.sh`` calls ``python -m core.launcher install`` on every start. It writes
+``run.sh`` runs ``tools/install_linux_launcher.py`` on every start. It writes
 a desktop entry and the app icon into the user's data directory
 (``$XDG_DATA_HOME``, normally ``~/.local/share``) when they are missing or
 point at an old location, and does nothing otherwise. Nothing is installed
@@ -72,21 +72,6 @@ def _icon_paths(base: Path) -> dict[int, Path]:
     }
 
 
-def _write_icons(paths: dict[int, Path]) -> None:
-    # Runs in run.sh's own process, so an offscreen Qt platform is safe here.
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtGui import QGuiApplication
-
-    from ui.app_icon import render_app_icon
-
-    app = QGuiApplication.instance() or QGuiApplication([])
-    for size, path in paths.items():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if not render_app_icon(size).save(str(path), "PNG"):
-            raise OSError(f"could not write {path}")
-    del app
-
-
 def _refresh_caches(base: Path, run: Callable[..., object]) -> None:
     commands = [
         ("update-desktop-database", [str(base / "applications")]),
@@ -105,10 +90,14 @@ def ensure_launcher(
     project_root: Path,
     *,
     environ: dict[str, str] | None = None,
-    write_icons: Callable[[dict[int, Path]], None] = _write_icons,
+    write_icons: Callable[[dict[int, Path]], None],
     run: Callable[..., object] = subprocess.run,
 ) -> str:
-    """Create or update the launcher entry. Returns what happened."""
+    """Create or update the launcher entry. Returns what happened.
+
+    ``write_icons`` draws the PNGs for the given sizes and paths; it is passed
+    in so this module stays free of UI code (see tools/install_linux_launcher.py).
+    """
 
     environ = dict(os.environ if environ is None else environ)
     if not sys.platform.startswith("linux"):
@@ -134,22 +123,3 @@ def ensure_launcher(
     temporary.replace(entry_path)
     _refresh_caches(base, run)
     return "created" if current is None else "updated"
-
-
-def main(argv: list[str]) -> int:
-    if len(argv) < 2 or argv[1] != "install":
-        print("usage: python -m core.launcher install", file=sys.stderr)
-        return 2
-    project_root = Path(__file__).resolve().parents[1]
-    try:
-        result = ensure_launcher(project_root)
-    except OSError as exc:
-        print(f"Could not add the app launcher entry: {exc}", file=sys.stderr)
-        return 0  # Never block starting the app.
-    if result in {"created", "updated"}:
-        print("The Isle Companion is in your app launcher (search for \"Isle\").")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main(sys.argv))

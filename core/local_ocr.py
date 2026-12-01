@@ -199,9 +199,9 @@ class WindowsOcrEngine:
 def _linux_install_hint() -> str:
     """Return the Tesseract install command for the running distribution."""
 
-    from core.environment import _os_release, distro_family, install_command
+    from core.linux_environment import distro_family, install_command, read_os_release
 
-    return install_command(distro_family(_os_release()), "tesseract")
+    return install_command(distro_family(read_os_release()), "tesseract")
 
 
 def tesseract_install_hint() -> str:

@@ -26,7 +26,7 @@ WANT="$(cat requirements.txt requirements-wayland.txt 2>/dev/null | cksum) ${XDG
 if [ ! -f "$STAMP" ] || [ "$(cat "$STAMP")" != "$WANT" ]; then
     echo "Installing Python requirements ..."
     "$PY" -m pip install --disable-pip-version-check -q -r requirements.txt
-    if "$PY" -m core.environment wants-pywayland; then
+    if "$PY" -m core.linux_environment wants-pywayland; then
         echo "Wayland overlay desktop detected: installing Mini Map overlay support ..."
         if ! "$PY" -m pip install --disable-pip-version-check -q -r requirements-wayland.txt; then
             echo "Warning: overlay support could not be installed; the Mini Map" >&2
@@ -36,14 +36,14 @@ if [ ! -f "$STAMP" ] || [ "$(cat "$STAMP")" != "$WANT" ]; then
     # Tesseract (and grim on wlroots desktops) are system packages: offer to
     # install them now. Asks for your password via sudo, or a graphical
     # prompt (pkexec) when started without a terminal.
-    "$PY" -m core.environment install-system || true
+    "$PY" -m core.linux_environment install-system || true
     printf '%s' "$WANT" > "$STAMP"
-    "$PY" -m core.environment || true
+    "$PY" -m core.linux_environment || true
 fi
 
 # Add (or refresh after moving the folder) the app launcher entry and icon,
 # so the app can be started from the desktop's search bar. Cheap when nothing
 # changed; ISLE_COMPANION_NO_LAUNCHER=1 skips it.
-"$PY" -m core.launcher install || true
+"$PY" tools/install_linux_launcher.py || true
 
 exec "$PY" app.py "$@"
