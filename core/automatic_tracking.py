@@ -275,7 +275,6 @@ class AutomaticCoordinateTracker(QObject):
 
     position_detected = Signal(object)
     position_unchanged = Signal()
-    food_list_read = Signal(str)
     status_changed = Signal(str)
     unavailable = Signal(str)
 
@@ -283,7 +282,6 @@ class AutomaticCoordinateTracker(QObject):
     STALL_TIMEOUT_S = 15.0
     CONFIRM_POLL_MS = 250
     UNREADABLE_LOG_INTERVAL_S = 15.0
-    FOOD_READ_INTERVAL_S = 30.0
 
     def __init__(
         self,
@@ -308,11 +306,6 @@ class AutomaticCoordinateTracker(QObject):
         self._sequence = 0
         self._last_status = ""
         self._last_unreadable_log = 0.0
-        self._food_region: CaptureRegion | None = None
-        self._food_signals = _OcrWorkerSignals(self)
-        self._food_signals.finished.connect(self._on_food_ocr_finished)
-        self._food_worker: _OcrWorker | None = None
-        self._last_food_read: float | None = None
 
     @property
     def enabled(self) -> bool:
@@ -351,41 +344,6 @@ class AutomaticCoordinateTracker(QObject):
         self._workers.clear()
         self._confirmation.reset_candidate()
         self._set_status("Automatic tracking: off")
-
-    def set_food_region(self, region: CaptureRegion | None) -> None:
-        """Also read the Preferred Food list here while Tab is open."""
-
-        self._food_region = region
-        self._last_food_read = None
-
-    def _maybe_read_food_list(self) -> None:
-        # Runs only after a coordinate read succeeded, so Tab is open.
-        now = time.monotonic()
-        if self._food_region is None or self._food_worker is not None:
-            return
-        if (
-            self._last_food_read is not None
-            and now - self._last_food_read < self.FOOD_READ_INTERVAL_S
-        ):
-            return
-        self._last_food_read = now
-        try:
-            pixmap = self.capture_service.capture(self._food_region)
-            png_bytes = self.capture_service.png_bytes_for_ocr(pixmap)
-        except ScreenCaptureError as exc:
-            LOGGER.info("Food list capture failed: %s", exc)
-            return
-        self._food_worker = _OcrWorker(0, self.engine, png_bytes, self._food_signals)
-        self._food_worker.setAutoDelete(False)
-        self._thread_pool.start(self._food_worker)
-
-    @Slot(int, object, object)
-    def _on_food_ocr_finished(self, _sequence: int, text: object, error: object) -> None:
-        self._food_worker = None
-        if error is not None:
-            LOGGER.info("Food list OCR failed: %s", error)
-            return
-        self.food_list_read.emit(str(text or ""))
 
     def close(self) -> None:
         self.stop()
@@ -487,7 +445,6 @@ class AutomaticCoordinateTracker(QObject):
             self._set_status(status)
             return
 
-        self._maybe_read_food_list()
         state = self._confirmation.observe(parsed)
         if state == "pending" and self._confirmation.is_jump(
             (parsed.x, parsed.y, parsed.z), time.monotonic()

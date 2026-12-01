@@ -3,59 +3,16 @@ from pathlib import Path
 
 import pytest
 
-from core.species import (
-    SpeciesBook,
-    food_locations,
-    parse_food_list,
-    parse_skin_code,
-)
+from core.species import food_locations, load_species_foods, parse_skin_code
 
 ROOT = Path(__file__).resolve().parents[1]
-FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 
-def _ocr(name):
-    # Real Tesseract output for the Preferred Food list on full Tab screenshots.
-    return (FIXTURES / f"food_list_{name}.txt").read_text(encoding="utf-8")
-
-
-def _book(tmp_path):
-    return SpeciesBook.load(ROOT / "data" / "species.json", tmp_path / "species.json")
-
-
-def test_food_names_are_read_without_the_misread_tier_symbols():
-    assert parse_food_list(_ocr("austro"))[:4] == ["crab", "schooling fish", "clam", "bullfrog"]
-    assert parse_food_list(_ocr("teno"))[-1] == "violet apollan k-trifolium"
-    assert len(parse_food_list(_ocr("beipy"))) == 11
-    assert parse_food_list("Preferred Food:\nnothing here") == []
-
-
-@pytest.mark.parametrize(
-    ("name", "species"),
-    [("austro", "Austroraptor"), ("teno", "Tenontosaurus"), ("beipy", "Beipiaosaurus")],
-)
-def test_bundled_species_are_identified_from_full_and_scrolled_lists(tmp_path, name, species):
-    book = _book(tmp_path)
-    foods = parse_food_list(_ocr(name))
-    assert book.identify(foods) == species
-    assert book.identify(foods[-5:]) == species  # only part of the list visible
-
-
-def test_unknown_or_too_short_lists_are_not_guessed(tmp_path):
-    book = _book(tmp_path)
-    assert book.identify(["crab", "schooling fish"]) is None
-    assert book.identify(["boar", "deer", "goat", "turtle"]) is None
-
-
-def test_learned_species_are_saved_and_extended(tmp_path):
-    book = _book(tmp_path)
-    book.learn("Stegosaurus", ["fiddlehead", "ash", "sumac"])
-    book.learn("Stegosaurus", ["sumac", "trillium", "mango"])
-    reloaded = _book(tmp_path)
-    assert reloaded.species["Stegosaurus"] == ["fiddlehead", "ash", "sumac", "trillium", "mango"]
-    assert reloaded.identify(["fiddlehead", "sumac", "trillium"]) == "Stegosaurus"
-    saved = json.loads((tmp_path / "species.json").read_text(encoding="utf-8"))
-    assert set(saved["species"]) == {"Stegosaurus"}  # bundled entries are not copied
+def test_bundled_food_lists_load_in_game_order(tmp_path):
+    foods = load_species_foods(ROOT / "data" / "species.json")
+    assert set(foods) == {"Austroraptor", "Beipiaosaurus", "Tenontosaurus"}
+    assert foods["Austroraptor"][:4] == ["crab", "schooling fish", "clam", "bullfrog"]
+    assert load_species_foods(tmp_path / "missing.json") == {}
 
 
 @pytest.mark.parametrize(

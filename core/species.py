@@ -1,4 +1,4 @@
-"""Identify the player's dinosaur from the Tab screen's Preferred Food list."""
+"""The player's dinosaur, from its copied Skin Code, and its preferred foods."""
 
 from __future__ import annotations
 
@@ -9,10 +9,6 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 LOGGER = logging.getLogger(__name__)
-
-MIN_FOODS = 3
-MATCH_SHARE = 0.75
-MATCH_MARGIN = 0.25
 
 # In-game food name -> (map layer, item name prefix in the bundled data).
 FOOD_SOURCES = {
@@ -62,7 +58,6 @@ FOOD_SOURCES = {
     },
 }
 
-_LOCATED = re.compile(r",\s*\S*ocated", re.IGNORECASE)
 # Tab screen "Skin Code" copy: species name, digits, then RRGGBBAA colours,
 # e.g. Beipiaosaurus010363636FF352A2AFF...
 _SKIN_CODE = re.compile(r"^(?P<name>[A-Z][A-Za-z]{3,}?)\d+(?:[0-9A-Fa-f]{8})+$")
@@ -75,101 +70,9 @@ def parse_skin_code(text: str) -> str | None:
     return match.group("name") if match else None
 
 
-def parse_food_list(text: str) -> list[str]:
-    """Return food names in list order, lowercased, without the tier symbol.
+def load_species_foods(path: Path) -> dict[str, list[str]]:
+    """Preferred Food list per species, in in-game order, lowercased."""
 
-    OCR reads the alpha/beta/gamma symbols as junk such as "QL", "B" or "'Y";
-    they always come before the name, which starts with a real word.
-    """
-
-    foods: list[str] = []
-    for line in text.splitlines():
-        match = _LOCATED.search(line)
-        if match is None:
-            continue
-        words = line[: match.start()].split()
-        while words and (len(words[0]) <= 2 or not words[0].isalpha()):
-            words.pop(0)
-        name = " ".join(words).lower()
-        if len(name) >= 3 and name not in foods:
-            foods.append(name)
-    return foods
-
-
-class SpeciesBook:
-    """Known food lists per species; learns new species and longer lists."""
-
-    def __init__(
-        self,
-        species: Mapping[str, Sequence[str]] | None = None,
-        learned_path: Path | None = None,
-    ) -> None:
-        self.species: dict[str, list[str]] = {
-            name: list(foods) for name, foods in (species or {}).items()
-        }
-        self.learned_path = learned_path
-
-    @classmethod
-    def load(cls, bundled_path: Path, learned_path: Path) -> "SpeciesBook":
-        book = cls(learned_path=learned_path)
-        for path in (bundled_path, learned_path):
-            for name, foods in _read_species(path).items():
-                book._merge(name, foods)
-        return book
-
-    def identify(self, foods: Sequence[str]) -> str | None:
-        """Name the species whose known list contains most of ``foods``.
-
-        The list scrolls, so only part of it may be visible; an exact match
-        is not required, but the best match must clearly beat the runner-up.
-        """
-
-        seen = set(foods)
-        if len(seen) < MIN_FOODS:
-            return None
-        scores = sorted(
-            (
-                (len(seen & set(known)) / len(seen), name)
-                for name, known in self.species.items()
-            ),
-            reverse=True,
-        )
-        if not scores or scores[0][0] < MATCH_SHARE:
-            return None
-        if len(scores) > 1 and scores[0][0] - scores[1][0] < MATCH_MARGIN:
-            return None
-        return scores[0][1]
-
-    def learn(self, name: str, foods: Sequence[str]) -> None:
-        name = " ".join(name.split())
-        if not name or len(set(foods)) < MIN_FOODS:
-            return
-        if self._merge(name, foods):
-            self._save_learned(name)
-
-    def _merge(self, name: str, foods: Sequence[str]) -> bool:
-        known = self.species.setdefault(name, [])
-        added = [food for food in foods if food not in known]
-        known.extend(added)
-        return bool(added)
-
-    def _save_learned(self, name: str) -> None:
-        if self.learned_path is None:
-            return
-        learned = _read_species(self.learned_path)
-        learned[name] = self.species[name]
-        try:
-            self.learned_path.parent.mkdir(parents=True, exist_ok=True)
-            temporary = self.learned_path.with_suffix(".json.tmp")
-            temporary.write_text(
-                json.dumps({"species": learned}, indent=2) + "\n", encoding="utf-8"
-            )
-            temporary.replace(self.learned_path)
-        except OSError as exc:
-            LOGGER.error("Learned species could not be saved: %s", exc)
-
-
-def _read_species(path: Path) -> dict[str, list[str]]:
     try:
         value: Any = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:

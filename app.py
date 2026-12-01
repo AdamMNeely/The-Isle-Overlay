@@ -133,11 +133,6 @@ class ApplicationController:
             self.automatic_tracker.position_unchanged.connect(
                 self.state.confirm_position
             )
-            self.automatic_tracker.food_list_read.connect(
-                self.main_window.handle_food_list
-            )
-            self._apply_food_region()
-            self.main_window.food_region_changed.connect(self._apply_food_region)
             self.automatic_tracker.status_changed.connect(
                 lambda status: self.main_window.set_automatic_tracking_status(
                     bool(self.automatic_tracker and self.automatic_tracker.enabled),
@@ -331,12 +326,6 @@ class ApplicationController:
             self.main_window.statusBar().showMessage(
                 f"Clipboard tracking ready · {shortcut_status} · {tracking_status}",
                 12000 if tesseract is not None else 7000,
-            )
-
-    def _apply_food_region(self) -> None:
-        if self.automatic_tracker is not None:
-            self.automatic_tracker.set_food_region(
-                CaptureRegion.from_mapping(self.state.settings.get("species_food_region"))
             )
 
     def save_heatmap(self) -> None:

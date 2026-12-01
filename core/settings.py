@@ -30,7 +30,6 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "mini_map_show_poi_labels": False,
     "automatic_tracking_enabled": False,
     "automatic_tracking_region": {"x": 0, "y": 0, "width": 0, "height": 0},
-    "species_food_region": {"x": 0, "y": 0, "width": 0, "height": 0},
     "current_species": "",
     "automatic_tracking_interval_ms": 900,
     "automatic_tracking_confirmation_reads": 2,

@@ -528,10 +528,9 @@ def test_travel_heat_map_draws_on_both_maps_and_follows_its_layer_toggle(tmp_pat
     app.processEvents()
 
 
-def test_skin_code_and_food_list_set_the_dinosaur_and_its_preferred_foods(tmp_path):
+def test_skin_code_sets_the_dinosaur_and_its_preferred_foods(tmp_path):
     app = QApplication.instance() or QApplication([])
     root = Path(__file__).resolve().parents[1]
-    fixtures = Path(__file__).resolve().parent / "fixtures"
     settings = copy.deepcopy(DEFAULT_SETTINGS)
     store = SettingsStore(tmp_path / "settings.json")
     store.values = settings
@@ -556,23 +555,13 @@ def test_skin_code_and_food_list_set_the_dinosaur_and_its_preferred_foods(tmp_pa
     window.waypoint_to_nearest("food:crab")
     assert state.active_waypoint.name == "Food: Crab"
 
-    # The food list shows another known dinosaur: switch without asking.
-    window.handle_food_list((fixtures / "food_list_teno.txt").read_text(encoding="utf-8"))
-    assert state.current_species == "Tenontosaurus"
+    window.handle_species_copied("Tenontosaurus")
+    assert food_entries()[0] == "Mountain Ash"
+    assert food_entries().count("Radish Flower") == 1 and "Radish Root" not in food_entries()
 
-    # A new dinosaur named by its skin code learns its foods from the list.
     window.handle_species_copied("Stegosaurus")
-    window.handle_food_list(
-        "QL Fiddlehead, Located: Jungles\nB Sumac, Located: Highlands\n"
-        "7 Trillium, Located: Jungles"
-    )
-    assert food_entries() == ["Fiddlehead", "Sumac", "Trillium"]
-    assert (tmp_path / "config" / "species.json").is_file()
-
-    # An unknown list unlike the current dinosaur clears it rather than learning.
-    window.handle_food_list("QL Boar, Located: Plains\nB Deer, Located: Plains\n7 Goat, Located: Highlands")
-    assert state.current_species is None
-    assert "Skin Code" in window.statusBar().currentMessage()
+    assert food_entries() == []
+    assert "no food list for Stegosaurus" in window._food_actions[0].text()
 
     window.close()
     window.deleteLater()

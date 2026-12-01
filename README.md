@@ -29,8 +29,8 @@ New on both platforms: **Find Nearest** water, sanctuary, salt lick or your dino
   - It is kept between sessions in `config/travel_heatmap.json` (ignored by Git) and can be reset with **Clear travel heat map…** in the Layers panel.
 - **Dinosaur detection:** the app knows which dinosaur you are playing, shown in the Full Map status bar.
   - Click **Skin Code** on the Tab screen: the game copies a code that starts with the species name, and the app reads it from the clipboard like Copy Location.
-  - Optionally, **Automatic Tracking > Set up dinosaur detection…** selects the Tab screen's **Preferred Food** list. While tracking, it is read about every 30 seconds: a list that matches another known dinosaur switches to it, and a new dinosaur's foods are learned once you have clicked its skin code. Austroraptor, Beipiaosaurus and Tenontosaurus are included; learned lists are saved in `config/species.json`.
   - **Find Nearest** then lists your dinosaur's preferred foods, best first, for the ones on the map (AI animals and plants; other players' dinosaurs are not). Animal points are spawn spots, and the animals roam.
+  - Food lists come from `data/species.json`, copied from in-game Tab screens. It has Austroraptor, Beipiaosaurus and Tenontosaurus so far; add others in the same format.
 - **Position age:** your position only updates when you open Tab or copy your location. After 30 seconds without a new read, the player marker fades on both maps and shows how old it is (e.g. "2 min ago"). An unchanged read, such as standing still with Tab open, counts as fresh.
 
 ### Automatic Tracking on Linux
@@ -84,7 +84,7 @@ New on both platforms: **Find Nearest** water, sanctuary, salt lick or your dino
 
 ### Tests and fixes
 
-- New tests cover the tracker, environment detection, launcher, Linux OCR, the Wayland overlay, the X11 overlay, Find Nearest, position age, the travel heat map and dinosaur detection (using real OCR output from Tab screenshots).
+- New tests cover the tracker, environment detection, launcher, Linux OCR, the Wayland overlay, the X11 overlay, Find Nearest, position age, the travel heat map and dinosaur detection.
 - The calibration hash test now normalises line endings, so it passes on Linux/macOS checkouts and Ubuntu CI. It used to fail there because the hash was recorded from a CRLF Windows checkout.
 - Tests create a full `QApplication`, so they pass in any order.
 - **Compass directions fixed.** The original treated +Y as north, but on Gateway north is −X and east is +Y, so every direction shown (waypoint, Nearest POI, Movement) was rotated; a waypoint due east read "N".

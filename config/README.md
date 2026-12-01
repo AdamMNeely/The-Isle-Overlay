@@ -11,7 +11,3 @@ return to an empty list.
 `travel_heatmap.json` records how far you have travelled through each 150 m map cell, for
 the Travel heat map layer. It is ignored by Git for the same reason. Deleting it, or using
 **Clear travel heat map…** in the Layers panel, starts a new history.
-
-`species.json` holds Preferred Food lists the app has learned for dinosaurs that are not in
-`data/species.json`. It contains no locations; deleting it only means those lists are
-learned again.
