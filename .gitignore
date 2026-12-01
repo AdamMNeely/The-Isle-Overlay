@@ -18,6 +18,8 @@ config/custom_markers.json
 config/custom_markers.json.tmp
 config/travel_heatmap.json
 config/travel_heatmap.json.tmp
+config/species.json
+config/species.json.tmp
 
 # Local editor, operating-system, and secret-bearing environment files.
 .env
